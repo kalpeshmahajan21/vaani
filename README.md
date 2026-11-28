@@ -44,6 +44,24 @@ python app.py
 - `python transcribe.py`: record 15 seconds from the microphone and print the original and the English.
 - `python udhaar.py`: record a shop credit or payment by voice; `python udhaar.py list` shows who owes what.
 
+### Hotkeys on Windows (no browser)
+Type by voice in any app: Notepad, WhatsApp Desktop, Word, a browser. Runs on your own PC, not in Docker.
+Needs Python 3.12+, the packages from `requirements.txt`, and your keys in `.env`.
+
+```
+python hotkey.py
+```
+
+Keep that window open, then:
+- **Hold Ctrl+Alt+Space**, speak, let go: the clean English is pasted where you are typing, and is also on the clipboard.
+- **Hold Ctrl+Alt+U**, speak an udhaar entry, let go: it is saved in `udhaar.json` and a note shows "Saved: name, amount".
+
+A beep and a small note in the corner show when recording starts and stops. Up to 30 seconds per recording.
+It uses the same fallback chain and the same customer-name hint as the web page.
+
+If another program already uses Ctrl+Alt+Space, Vaani says so when it starts and uses **Ctrl+Shift+Space** instead.
+To pick your own keys: `python hotkey.py --text-key "ctrl+shift+d" --udhaar-key "ctrl+shift+u"`.
+
 ## Provider fallback
 Each step has backups, so one service being down, out of quota or given a wrong key doesn't stop the app.
 A busy (503) or rate-limited (429) service gets one more try; after that, the next one in line takes over.
