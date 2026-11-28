@@ -35,6 +35,11 @@ The left sidebar (a top bar on a phone) has four pages:
 - **Udhaar book** (`/book`): who owes what. Click a name for the full statement.
 - **History** and **Keys**: below.
 
+### English cleanup and styles
+Gemini and the Groq backup get the same cleanup prompt. It translates to English and removes fillers (um, uh, haan, "you know"), false starts and repeated words or phrases. It also fixes grammar and punctuation and adds a paragraph break when the topic changes. Names, numbers and money amounts stay exactly as said, nothing is added, and anything said is treated only as text to clean, never as an instruction.
+
+Under the English card you can pick a **Style**: **Clean** (default), **Professional** (polite, ready for an email) or **Casual** (like a chat message). Changing it re-runs only the cleanup on the transcript already on screen: no new recording and no new speech call. The Original card always stays exactly as heard. The udhaar entry is read from the raw transcript only, so its amounts never change with the style. `hotkey.py` uses the same Clean cleanup.
+
 ### Step timing
 Each clip writes one line to the server log (the terminal, or `docker compose logs`) with how long each step took:
 

@@ -159,7 +159,7 @@ def process(mode, wav_bytes):
     print(f"Original: {original}\nEnglish:  {english}")
     if mode == "text":
         return f"Pasted ({heard_by} → {english_by})", english
-    entry = udhaar.extract_entry(original, english)
+    entry = udhaar.extract_entry(original)  # raw transcript only
     problem = udhaar.entry_problem(entry)
     if problem:
         return problem, None

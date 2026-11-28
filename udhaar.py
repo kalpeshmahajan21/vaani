@@ -51,9 +51,11 @@ ENTRY_PROMPT = (
 MONEY_FIELDS = ("amount", "bill", "paid_now")
 
 
-def extract_entry(original, english):
+def extract_entry(original, english=None):
     # Gemini first (JSON mode), then Groq: the same fallback chain as the English step.
-    text = f"Sentence: {english}\nAs spoken: {original}"
+    # Callers pass only the raw transcript (english=None), so the amounts come from what was
+    # actually said and never change with the English cleanup or its style.
+    text = f"Sentence: {english}\nAs spoken: {original}" if english else f"As spoken: {original}"
 
     def by_gemini():
         return vaani.client.models.generate_content(
@@ -223,7 +225,7 @@ def record_entry():
         if result is None:
             return
         original, _, english, _ = result
-        entry = extract_entry(original, english)
+        entry = extract_entry(original)  # raw transcript only
     except vaani.PROVIDER_ERRORS as error:
         message = vaani.explain_failure(error)
         if message is None:

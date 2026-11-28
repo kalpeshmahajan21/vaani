@@ -49,6 +49,15 @@
       {% else %}
       <p class="text english" id="english" aria-live="polite">{{ result.english }}</p>
       {% endif %}
+      {# Shown by the page script: rewrites only the English, from the transcript on screen. #}
+      <fieldset class="style-pick" id="style-pick" hidden{% if result.pending_english %} disabled{% endif %}>
+        <legend class="sr-only">English style</legend>
+        <span class="style-lead" aria-hidden="true">Style</span>
+        <label><input type="radio" name="english-style" value="clean" checked><span>Clean</span></label>
+        <label><input type="radio" name="english-style" value="professional"><span>Professional</span></label>
+        <label><input type="radio" name="english-style" value="casual"><span>Casual</span></label>
+      </fieldset>
+      <p class="style-note" id="style-note" aria-live="polite"></p>
     </article>
   </div>
   {% if result.pending_english %}{# the rest arrives with the finished result #}{% else %}

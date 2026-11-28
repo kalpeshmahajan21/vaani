@@ -65,6 +65,24 @@
   @media (prefers-reduced-motion: reduce) { .result-card .text.is-pending { animation: none; } }
   .copy:disabled { opacity: 0.45; cursor: default; }
   .result-error + .result-card { margin-top: 16px; }
+  .style-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 18px 0 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+  .style-lead { margin-right: 4px; color: var(--muted); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .style-pick label { position: relative; }
+  .style-pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .style-pick label span {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line);
+    border-radius: 999px; font-size: 0.95rem; font-weight: 500; color: var(--ink); background: transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .style-pick label:hover span { background: var(--bg); }
+  .style-pick input:checked + span { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .style-pick input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: 2px; }
+  .style-pick:disabled { opacity: 0.5; }
+  .style-pick:disabled input { cursor: default; }
+  .style-note { margin: 8px 0 0; color: var(--muted); font-size: 0.9rem; }
+  .style-note:empty { display: none; }
+  @media (prefers-reduced-motion: reduce) { .style-pick label span { transition: none; } }
+  @media (max-width: 420px) { .style-lead { display: none; } .style-pick label span { padding: 0 12px; } }
   .result-error { padding: 20px 24px; }
   .result-error .error { margin: 0; color: var(--error); font-weight: 500; }
 
@@ -227,6 +245,67 @@
     }
     saveHistory();
 
+    // --- English style: Clean / Professional / Casual. Re-runs only the cleanup, on the
+    // transcript already on screen: no new recording, no speech call, no udhaar entry. ---
+    var styleTexts = {}, currentStyle = "clean", styleTurn = 0;
+    function showStylePicker() {
+      var picker = document.getElementById("style-pick"), english = document.getElementById("english");
+      if (!picker || !english) return;
+      picker.hidden = false;
+      styleTexts = {}; currentStyle = "clean"; styleTurn++;
+      if (!english.classList.contains("is-pending")) styleTexts.clean = english.textContent;
+    }
+    function setEnglish(text, pending) {
+      var english = document.getElementById("english"), copyButton = document.getElementById("copy");
+      english.textContent = text;
+      english.classList.toggle("is-pending", !!pending);
+      if (pending) english.setAttribute("aria-busy", "true"); else english.removeAttribute("aria-busy");
+      if (copyButton) copyButton.disabled = !!pending;
+    }
+    function rememberStyle(text, style) {
+      // This result's History entry follows the style on screen.
+      try {
+        var id = JSON.parse(document.getElementById("result-data").textContent).id;
+        var history = JSON.parse(localStorage.getItem("vaani.history") || "[]");
+        history.forEach(function (item) { if (item.id === id) { item.english = text; item.style = style; } });
+        localStorage.setItem("vaani.history", JSON.stringify(history));
+      } catch (error) { /* storage blocked: the text still shows */ }
+    }
+    document.addEventListener("change", function (event) {
+      var input = event.target;
+      if (!input.matches || !input.matches('input[name="english-style"]')) return;
+      var style = input.value, previous = currentStyle, note = document.getElementById("style-note");
+      var original = document.getElementById("original-text");
+      if (!original || !document.getElementById("english")) return;
+      var turn = ++styleTurn;
+      note.textContent = "";
+      if (styleTexts[style]) { currentStyle = style; setEnglish(styleTexts[style]); rememberStyle(styleTexts[style], style); return; }
+      setEnglish("Writing English…", true);
+      var data = new FormData();
+      data.append("text", original.textContent);
+      data.append("style", style);
+      addKeys(data);
+      fetch("/restyle", { method: "POST", body: data })
+        .then(function (response) { return response.json().then(function (body) { return { ok: response.ok, body: body }; }); })
+        .then(function (reply) {
+          if (turn !== styleTurn) return;  // a newer choice is on its way
+          if (!reply.ok || !reply.body.english) throw new Error(reply.body.error || "");
+          styleTexts[style] = reply.body.english;
+          currentStyle = style;
+          setEnglish(reply.body.english);
+          rememberStyle(reply.body.english, style);
+        })
+        .catch(function (error) {
+          if (turn !== styleTurn) return;
+          // Put the last good text and choice back, and say why.
+          var back = document.querySelector('input[name="english-style"][value="' + previous + '"]');
+          if (back) back.checked = true;
+          setEnglish(styleTexts[previous] || "");
+          note.textContent = (error && error.message) || "Couldn't rewrite it right now. Please try again.";
+        });
+    });
+    showStylePicker();
+
     // --- Copy buttons (also on results added later) ---
     document.addEventListener("click", function (event) {
       var button = event.target.closest && event.target.closest("button.copy[data-copy]");
@@ -309,6 +388,8 @@
               english.removeAttribute("aria-busy");
               var copyEnglish = document.getElementById("copy");
               if (copyEnglish) copyEnglish.disabled = false;
+              var picker = document.getElementById("style-pick");
+              if (picker) picker.disabled = false;
             }
             statusLine.textContent = "Checking for a shop entry…";
           } else if (event.result) {
@@ -323,6 +404,7 @@
               ready("Tap to try again.");
             } else {
               saveHistory();
+              showStylePicker();
               ready("Done. Tap to record again.");
             }
             slot.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });

@@ -52,15 +52,29 @@ NOT_ENGLISH_WORDS = {
 }
 
 
+FILLERS = re.compile(r"\b(um+|uh+|ah+|er+|hmm+|haan|you know|i mean)\b")
+
+
+def has_repeats(words):
+    # A word or a phrase of up to 4 words said twice in a row: "I paid I paid", "the the".
+    for size in (1, 2, 3, 4):
+        for start in range(len(words) - 2 * size + 1):
+            if words[start:start + size] == words[start + size:start + 2 * size]:
+                return True
+    return False
+
+
 def is_plain_english(text, languages):
     # True only when the speech step heard English alone, in plain Latin letters, with no
-    # Hinglish words. Then the text is already English and the cleanup step is skipped.
+    # Hinglish words, and with no fillers or repeats to remove. Then the cleanup step is skipped.
     if [language.lower() for language in languages] != ["english"]:
         return False
     if any(ord(char) > 127 and char.isalpha() for char in text):
         return False
-    words = re.findall(r"[a-z]+", text.lower())
-    return bool(words) and not any(word in NOT_ENGLISH_WORDS for word in words)
+    lowered = text.lower()
+    words = re.findall(r"[a-z']+", lowered)
+    return (bool(words) and not any(word in NOT_ENGLISH_WORDS for word in words)
+            and not FILLERS.search(lowered) and not has_repeats(words))
 
 
 def env_has(name):
@@ -239,7 +253,7 @@ def process(audio, progress=no_progress, watch=None):
 
     try:
         with watch("entry"):
-            entry = udhaar.extract_entry(original, english)
+            entry = udhaar.extract_entry(original)  # raw transcript only
     except transcribe.AllBusyError:
         # Keep the transcript on screen; only the udhaar reading is skipped.
         result["entry_note"] = "Couldn't read a shop entry right now, so nothing was saved."
@@ -363,6 +377,28 @@ def process_live():
 
     return Response(stream_with_context(stream()), mimetype="application/x-ndjson",
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.route("/restyle", methods=["POST"])
+def restyle():
+    # Re-runs ONLY the English cleanup, in another style, on the transcript already on screen.
+    # No audio, no speech call, and no udhaar entry: the book is never touched from here.
+    transcribe, udhaar = pipeline()
+    sent = sent_keys()
+    style = request.form.get("style", "clean")
+    original = request.form.get("text", "").strip()
+    if style not in transcribe.STYLES or not original or len(original) > 5000:
+        return {"error": "Nothing to rewrite."}, 400
+    if [name for name in missing_keys(sent) if name != "SARVAM_API_KEY"]:
+        return {"error": "API key not set. Add your keys in the Keys panel."}, 400
+    started = time.perf_counter()
+    try:
+        with transcribe.using_keys(sent):
+            english, by = transcribe.to_simple_english(original, udhaar.book_names(), style)
+    except Exception as error:
+        return {"error": handle_error(error, transcribe)["error"]}, 503
+    timing_log.info("Timing: restyle %s %.2fs (%s)", style, time.perf_counter() - started, by)
+    return {"english": english, "by": by, "style": style}
 
 
 @app.route("/book")
