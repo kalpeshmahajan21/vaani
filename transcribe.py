@@ -354,12 +354,45 @@ def transcribe_gemini(wav_bytes, names=()):
     return original, languages
 
 
+# Whisper makes up words from room noise or silence ("Thank you.", "Obrigado."). Each piece of
+# its answer has scores; these are Whisper's own default limits for "this is not real speech".
+WHISPER_MIN_LOGPROB = -1.0   # below this, Whisper was only guessing the words
+WHISPER_MAX_NO_SPEECH = 0.6  # above this, the piece was probably not speech at all
+
+
+def segment_value(segment, key):
+    value = segment.get(key) if isinstance(segment, dict) else getattr(segment, key, None)
+    return value if isinstance(value, (int, float)) else None
+
+
+def is_real_speech(segment):
+    logprob = segment_value(segment, "avg_logprob")
+    no_speech = segment_value(segment, "no_speech_prob")
+    return not ((logprob is not None and logprob < WHISPER_MIN_LOGPROB)
+                or (no_speech is not None and no_speech > WHISPER_MAX_NO_SPEECH))
+
+
 def transcribe_groq(wav_bytes):
     # Groq Whisper: the last resort for speech. Rougher than Sarvam on mixed speech, but it answers.
     reply = groq.audio.transcriptions.create(file=("clip.wav", wav_bytes), model=GROQ_WHISPER_MODEL,
                                              response_format="verbose_json")
     language = (getattr(reply, "language", None) or "unknown").title()
-    return (reply.text or "").strip(), [language]
+    segments = getattr(reply, "segments", None) or (getattr(reply, "model_extra", None) or {}).get("segments")
+    if not segments:
+        return words_only(reply.text), [language]
+    kept = [segment for segment in segments if is_real_speech(segment)]
+    if len(kept) < len(segments):
+        print(f"Whisper: left out {len(segments) - len(kept)} of {len(segments)} part(s) "
+              "that sounded like noise, not speech.")
+    text = " ".join(str((segment.get("text") if isinstance(segment, dict) else segment.text) or "").strip()
+                    for segment in kept)
+    return words_only(text), [language]
+
+
+def words_only(text):
+    # An answer with no letters or digits at all (".", "...", "♪") means nothing was said.
+    text = (text or "").strip()
+    return text if re.search(r"\w", text) else ""
 
 
 def get_transcript(wav_bytes, names=()):

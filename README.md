@@ -116,6 +116,8 @@ To pick your own keys: `python hotkey.py --text-key "ctrl+shift+d" --udhaar-key 
 Each step has backups, so one service being down, out of quota or given a wrong key doesn't stop the app.
 A busy (503) or rate-limited (429) service gets one more try; after that, the next one in line takes over.
 
+Groq Whisper, the last speech backup, can make up words from room noise or silence ("Thank you.", "Obrigado."). Vaani keeps only the parts Whisper itself scores as real speech. A part is dropped when its word confidence (average log-probability) is below -1.0, or its no-speech chance is above 0.6; these are Whisper's own default limits. An answer with no letters or digits, like ".", is also dropped. A noisy clip then gives "I didn't hear any words" instead of pasting made-up text.
+
 | Step | First choice | Backups, in order |
 |---|---|---|
 | Speech to text | Sarvam (`saaras:v4`) | Gemini, then Groq Whisper (`whisper-large-v3`) |
