@@ -222,8 +222,18 @@
       }
       .nav a { flex: 1 1 0; flex-direction: column; gap: 2px; min-height: 56px; padding: 6px 4px; font-size: 0.8rem; justify-content: center; }
       .nav-sep { display: none; }
-      main { padding: 8px 16px 120px; }
+      main { padding: 8px 16px 120px; }  /* room so the last content scrolls clear of the tab bar */
+      html { scroll-padding-bottom: 96px; }  /* fields reached with Tab stop above the bar */
       .panel { padding: 22px 18px; }
+    }
+    /* Short screens (a phone held sideways): a slimmer tab bar, icon beside the word */
+    @media (max-width: 860px) and (max-height: 520px) {
+      .nav { bottom: calc(6px + env(safe-area-inset-bottom)); padding: 4px; }
+      .nav-pill { top: 4px; height: calc(100% - 8px); }
+      .nav a { flex-direction: row; gap: 6px; min-height: 44px; font-size: 0.85rem; }
+      .nav a svg { width: 17px; height: 17px; }
+      main { padding-bottom: 84px; }
+      html { scroll-padding-bottom: 64px; }
     }
     @media (max-width: 380px) { .brand-name { letter-spacing: 0.22em; } .key-status span.word { display: none; } }
 

@@ -85,6 +85,7 @@ python app.py
 - `python udhaar.py`: record a shop credit or payment by voice; `python udhaar.py list` shows who owes what.
 
 ### Hotkeys on Windows (no browser)
+**Windows only.** The hotkey uses Windows' own keyboard and clipboard functions, so it does not run on macOS or Linux.
 Type by voice in any app: Notepad, WhatsApp Desktop, Word, a browser. Runs on your own PC, not in Docker.
 Needs Python 3.12+ and your keys in `.env`.
 

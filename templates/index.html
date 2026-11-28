@@ -5,7 +5,8 @@
   .side { display: grid; gap: 22px; position: sticky; top: 96px; }
 
   .stage { padding: 42px 40px 30px; text-align: center; overflow: hidden; }
-  .hero { margin: 0 auto; max-width: 15em; font-family: var(--serif); font-weight: 500; font-size: clamp(2rem, 3.6vw, 3.05rem); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+  .hero .line { display: block; }
+  .hero { margin: 0 auto; max-width: 20em; font-family: var(--serif); font-weight: 500; font-size: clamp(1.75rem, 3.2vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
   .hero em { font-style: italic; color: var(--green-700); position: relative; white-space: nowrap; }
   .hero em::after {  /* a soft hand-drawn underline */
     content: ""; position: absolute; left: 2%; right: 2%; bottom: -0.08em; height: 0.32em; z-index: -1;
@@ -56,6 +57,9 @@
   .lang.is-heard .dot { background: var(--cream); }
   .lang.auto { background: transparent; border-style: dashed; color: var(--muted); font-weight: 500; }
   .lang.auto svg { width: 16px; height: 16px; }
+
+  .soon { margin: 12px 0 0; color: var(--muted); font-size: 0.88rem; }
+  .soon-lead { font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.76rem; margin-right: 4px; }
 
   /* Recording bar */
   .rec-bar {
@@ -222,7 +226,7 @@
   <div class="voice-grid">
     <div class="main-col">
       <section class="card stage" id="recorder" aria-labelledby="hero" data-reveal>
-        <h1 class="hero" id="hero">Speak in Any Language, Get <em>Fluent English</em> Instantly</h1>
+        <h1 class="hero" id="hero"><span class="line">Speak Hindi, Marathi or Hinglish.</span> <span class="line">Get <em>fluent English</em> instantly.</span></h1>
         <p class="lede">Talk in Hindi, Marathi or English, mixed however you like. Say a shop entry and it goes into the Udhaar Book.</p>
 
         <div class="mic-stage">
@@ -257,6 +261,7 @@
           <li class="lang" data-lang="marathi"><span class="dot" aria-hidden="true"></span>Marathi</li>
           <li class="lang auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Finds the language itself</li>
         </ul>
+        <p class="soon"><span class="soon-lead">Coming soon:</span> Tamil · Telugu · Kannada · Punjabi · Gujarati</p>
 
         <ol class="steps" id="steps" aria-label="Progress">
           {% for key, name in [("record", "Record"), ("detect", "Detect"), ("transcribe", "Transcribe"), ("english", "English")] %}
@@ -310,7 +315,7 @@
 
       <div class="card desktop-note" data-reveal style="--i:3">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg>
-        <p>Desktop hotkey: run <code>start-hotkey.bat</code> (see README).</p>
+        <p>Windows desktop hotkey: run <code>start-hotkey.bat</code> (see README).</p>
       </div>
     </aside>
   </div>
