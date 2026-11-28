@@ -1,12 +1,11 @@
-"""The hotkey's on-screen waves: a see-through strip just above the Windows taskbar.
+"""The hotkey's on-screen pill: a small dark-green pill just above the Windows taskbar.
 
-While you hold the hotkey, the Vaani logo's wave (one dark-green ribbon) rises and falls with
-your voice; when you are quiet it settles into a thin line. A small pill above them
-says what is happening: Listening, Writing English, Pasted.
+While you hold the hotkey it says what is happening (Listening, Writing English, Saved), and the
+Vaani logo's wave inside it moves with your voice; when you are quiet it lies almost flat.
 
 Drawn with numpy and Windows' own layered windows (per-pixel transparency), so nothing extra
-needs installing. Clicks go straight through the strip and it never takes the keyboard focus,
-so the text still lands in the window you were typing in. Windows only.
+needs installing. Clicks go straight through it and it never takes the keyboard focus, so the
+text still lands in the window you were typing in. Windows only.
 """
 import ctypes
 import math
@@ -90,17 +89,9 @@ def dpi_aware():
             pass
 
 
-# Colours from the Vaani logo, all dark greens, with the logo's beige for fine edges.
+# Colours from the Vaani logo: deep green and beige.
 INK = np.array([0.043, 0.200, 0.125], np.float32)       # #0b3320, the logo square
-FOREST = np.array([0.071, 0.306, 0.192], np.float32)    # #124e31, a step lighter
-PINE = np.array([0.090, 0.271, 0.180], np.float32)      # #17452e, the back ribbon
 CREAM = np.array([0.965, 0.902, 0.800], np.float32)     # #f6e6cc, the logo wave
-MINT = np.array([0.620, 0.890, 0.730], np.float32)      # #9ee3ba, the moving shine
-FRONT_DARK = np.array([0.016, 0.110, 0.067], np.float32)   # #041c11, the shaded underside
-FRONT_LIGHT = np.array([0.204, 0.580, 0.380], np.float32)  # #349461, where the light falls
-BACK_DARK = np.array([0.012, 0.075, 0.047], np.float32)
-BACK_LIGHT = np.array([0.090, 0.330, 0.210], np.float32)
-GLOSS = np.array([0.900, 0.980, 0.920], np.float32)        # the glassy highlight
 
 # The logo's wave outline, measured from static/favicon.svg: one ribbon, mirrored top and bottom,
 # a tall bump in the middle, a medium bump each side, a small bump near each end.
@@ -128,17 +119,6 @@ def over(planes, colour, alpha):
         plane = planes[channel]
         plane *= keep
         plane += alpha * colour[channel]
-    planes[3] *= keep
-    planes[3] += alpha
-
-
-def paint(planes, colours, alpha):
-    # Like over(), but the colour changes per pixel: colours is (3, h, w).
-    keep = 1.0 - alpha
-    for channel in range(3):
-        plane = planes[channel]
-        plane *= keep
-        plane += alpha * colours[channel]
     planes[3] *= keep
     planes[3] += alpha
 
@@ -220,8 +200,8 @@ class Overlay:
             pass
         self.scale = scale
         width = int(min((work.right - work.left) * 0.34, 560 * scale))
-        height = int(118 * scale)
-        self.origin = (work.left + (work.right - work.left - width) // 2, work.bottom - height - int(6 * scale))
+        height = int(70 * scale)
+        self.origin = (work.left + (work.right - work.left - width) // 2, work.bottom - height - int(4 * scale))
         if (width, height) != self.size:
             if self.bitmap:
                 gdi32.DeleteObject(self.bitmap)
@@ -269,7 +249,6 @@ class Overlay:
             target = 0.0
         speed = 0.45 if target > self.shown_level else 0.12  # rise fast, settle slowly
         self.shown_level += (target - self.shown_level) * speed
-        self._draw_waves(canvas, t, self.shown_level, s)
         self._draw_pill(canvas, t, s)
         if self.opacity < 1.0:
             canvas *= self.opacity
@@ -283,66 +262,6 @@ class Overlay:
         if self.mode == "think":
             return 0.72 + 0.28 * np.sin(t * 4.2 - np.abs(BUMPS_AT) * 5.0 + phase)
         return 0.66 + 0.34 * np.sin(t * (5.1 + k * 0.9) + k * 2.1 + phase)
-
-    def _draw_waves(self, canvas, t, level, s):
-        width, height = self.size
-        centre_y = height - 34 * s
-        x = np.arange(width, dtype=np.float32) + 0.5
-        u = (x - width / 2) / (width * 0.40)    # the ribbon covers the middle 80 % of the strip
-        edge = x / width
-        fade = smoothstep(0.0, 0.18, edge) * smoothstep(0.0, 0.18, 1.0 - edge)  # the line melts away at both ends
-        rest = 1.1 * s                           # half-thickness of the quiet line
-        tall = 24 * s * level                    # how far the middle bump reaches
-        back = rest * 0.9 + tall * 1.07 * logo_wave(u, self._bounce(t, 1.7))
-        front = rest + tall * logo_wave(u, self._bounce(t, 0.0))
-        reach = np.maximum(back, front)
-        glow = 10 * s
-        # Only draw where something is: the tall box around the ribbon, thin bands for the line.
-        moving = np.nonzero(reach > 1.6 * s)[0]
-        boxes = []
-        if moving.size:
-            left, right = max(0, int(moving[0] - glow)), min(width, int(moving[-1] + glow) + 1)
-            boxes.append((left, right, float(reach.max()) + glow))
-            if left > 0:
-                boxes.append((0, left, rest + glow))
-            if right < width:
-                boxes.append((right, width, rest + glow))
-        else:
-            boxes.append((0, width, rest + glow))
-        for left, right, box_reach in boxes:
-            top, bottom = max(0, int(centre_y - box_reach)), min(height, int(centre_y + box_reach) + 1)
-            self._draw_wave_box(canvas[:, top:bottom, left:right], top, centre_y, s,
-                                back[left:right], front[left:right], fade[left:right], x[left:right], t)
-
-    def _draw_wave_box(self, box, top, centre_y, s, back, front, fade, x, t):
-        rows = np.arange(top, top + box.shape[1], dtype=np.float32)[:, None] + 0.5 - np.float32(centre_y)
-        fade = fade[None, :]
-        # The ribbon floats: a soft shadow a few pixels below it.
-        drop = np.abs(rows - 4 * s) - front[None, :]
-        over(box, INK, 0.16 * np.exp(-(np.maximum(drop, 0.0) / (5 * s)) ** 2) * fade)
-        # Behind: a second, darker ribbon, slightly out of step, for depth.
-        width = float(self.size[0])
-        sweep = (t * 0.42) % 1.6 - 0.3                     # the shine glides across every ~4 s
-        shine = 0.55 + 0.45 * np.exp(-((x / width - sweep) / 0.08) ** 2)[None, :]
-        self._tube(box, rows, back[None, :], BACK_DARK, BACK_LIGHT, 0.75 * fade, shine * 0.35)
-        # In front: the logo's ribbon as a glossy tube, lit from above.
-        self._tube(box, rows, front[None, :], FRONT_DARK, FRONT_LIGHT, fade, shine)
-
-    def _tube(self, box, rows, half, dark, light, alpha, gloss):
-        # Shade the ribbon like a rounded, glassy tube: lit on top, deep green underneath, a bright
-        # highlight along the upper edge and a faint mint rim below. This is what makes it look 3D.
-        inside = np.clip(half - np.abs(rows) + 0.5, 0.0, 1.0)
-        if float(inside.max()) <= 0.0:
-            return
-        n = np.clip(rows / (half + 0.5), -1.0, 1.0)        # -1 at the top edge, +1 at the bottom
-        facing = np.sqrt(1.0 - n * n)                       # 1 where the tube faces you
-        lit = np.clip(-0.55 * n + 0.83 * facing, 0.0, 1.0)  # light from above and in front
-        colour = dark[:, None, None] + (light - dark)[:, None, None] * lit[None] ** 1.4
-        paint(box, colour, inside * alpha)
-        highlight = np.clip(-0.29 * n + 0.96 * facing, 0.0, 1.0) ** 36 * (n < 0.2)
-        over(box, GLOSS, inside * highlight * 0.85 * gloss * alpha)
-        rim = (1.0 - facing) ** 3 * (n > 0)
-        over(box, MINT, inside * rim * 0.35 * alpha)
 
     def _text_mask(self, text, pixels):
         # Windows draws the words (smooth, grey-scale edges); we use them as a stencil.
@@ -379,13 +298,13 @@ class Overlay:
             return
         width, height = self.size
         mask = self._text_mask(self.text, int(14.5 * s))
-        glyph_w, pad, gap = 22 * s, 13 * s, 8 * s
+        glyph_w, pad, gap = 26 * s, 14 * s, 9 * s
         pill_w = min(width - 8 * s, pad * 2 + glyph_w + gap + mask.shape[1])
         pill_h = 34 * s
         settle = smoothstep(0.0, 1.0, np.float32(self.opacity))
         cx, cy = width / 2, 10 * s + pill_h / 2 + (1.0 - settle) * 8 * s  # rises into place
         x0, x1 = int(cx - pill_w / 2 - 14 * s), int(cx + pill_w / 2 + 14 * s)
-        y0, y1 = max(0, int(cy - pill_h / 2 - 12 * s)), int(cy + pill_h / 2 + 16 * s)
+        y0, y1 = max(0, int(cy - pill_h / 2 - 12 * s)), min(height, int(cy + pill_h / 2 + 16 * s))
         region = canvas[:, y0:y1, x0:x1]
         py = np.arange(y0, y1, dtype=np.float32)[:, None] + 0.5 - cy
         px = np.arange(x0, x1, dtype=np.float32)[None, :] + 0.5 - cx
@@ -403,7 +322,7 @@ class Overlay:
         gx = np.arange(int(gx0), int(gx0 + glyph_w) + 1, dtype=np.float32) + 0.5
         lift = 0.45 + 0.55 * min(1.0, self.shown_level * 1.6) if self.mode in ("listen", "think") else 0.55
         bounce = self._bounce(t, 0.6) if self.mode in ("listen", "think") else np.ones(5, np.float32)
-        field = logo_wave((gx - gx0) / glyph_w * 2 - 1, bounce) * 11 * s * lift + 0.8 * s
+        field = logo_wave((gx - gx0) / glyph_w * 2 - 1, bounce) * 13 * s * lift + 0.8 * s
         gy = np.abs(np.arange(y0, y1, dtype=np.float32)[:, None] + 0.5 - cy)
         glyph = np.clip(field[None, :] - gy + 0.5, 0, 1)
         gx_start = int(gx0) - x0

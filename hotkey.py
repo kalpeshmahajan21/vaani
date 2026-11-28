@@ -260,7 +260,7 @@ def chime():
 
 
 def level_of(samples):
-    # Loudness of a bit of audio as 0..1 for the waves: room noise about 0, normal speech about 0.7.
+    # Loudness of a bit of audio as 0..1 for the pill's little wave: room noise about 0, normal speech about 0.7.
     rms = float(np.sqrt(np.mean(np.square(samples.astype(np.float32))))) / 32768.0
     return min(1.0, max(0.0, (20 * np.log10(rms + 1e-9) + 56) / 44))
 
@@ -312,10 +312,10 @@ class App:
         overlay.dpi_aware()
         self.root = tk.Tk()
         self.root.withdraw()
-        # The waves and the status pill just above the taskbar (see overlay.py).
+        # The status pill just above the taskbar (see overlay.py).
         self.overlay = overlay.Overlay(self.root)
 
-    # --- toast: a message in the pill above the waves; never takes the keyboard focus ---
+    # --- toast: a message in the pill above the taskbar; never takes the keyboard focus ---
     def toast(self, text, seconds=2.6):
         self.overlay.message(text, seconds)
 
@@ -330,7 +330,7 @@ class App:
 
         def on_audio(data, frames, when, status):
             chunks.append(data.copy())
-            self.overlay.level = level_of(data)  # the waves follow your voice
+            self.overlay.level = level_of(data)  # the pill's wave follows your voice
 
         if not self.fake_mic:
             try:
@@ -349,7 +349,7 @@ class App:
         # While recording: stop when the main key is let go, or at the 30-second limit.
         hotkey_id, stream, chunks, started, window = self.recording
         _, (_, vk, _) = self.hotkeys[hotkey_id]
-        if self.fake_levels is not None:  # testing: move the waves with the fake clip's loudness
+        if self.fake_levels is not None:  # testing: move the pill's wave with the fake clip's loudness
             index = int((time.time() - started) * 20)
             self.overlay.level = float(self.fake_levels[index]) if index < len(self.fake_levels) else 0.0
         if is_down(vk) and time.time() - started < MAX_SECONDS:
@@ -490,7 +490,7 @@ def run_test():
 
 
 def run_demo():
-    # --demo: show the waves and the pill for a few seconds. Records nothing, sends nothing, pastes nothing.
+    # --demo: show the pill for a few seconds. Records nothing, sends nothing, pastes nothing.
     overlay.dpi_aware()
     root = tk.Tk()
     root.withdraw()
@@ -539,7 +539,7 @@ def main():
     parser.add_argument("--log-keys", action="store_true",
                         help="print every key press and release (to find a key problem)")
     parser.add_argument("--demo", action="store_true",
-                        help="show the waves for 9 seconds; records and pastes nothing")
+                        help="show the on-screen pill for 9 seconds; records and pastes nothing")
     parser.add_argument("--fake-mic", metavar="WAV", help=argparse.SUPPRESS)  # testing without speaking
     args = parser.parse_args()
     if sys.platform != "win32":
