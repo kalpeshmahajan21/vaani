@@ -52,30 +52,28 @@ MONEY_FIELDS = ("amount", "bill", "paid_now")
 
 
 def extract_entry(original, english):
-    # Gemini first (JSON mode); if Gemini is busy, out of daily quota or silent, Groq once.
+    # Gemini first (JSON mode), then Groq: the same fallback chain as the English step.
     text = f"Sentence: {english}\nAs spoken: {original}"
-    reply = None
-    try:
-        reply = vaani.client.models.generate_content(
+
+    def by_gemini():
+        return vaani.client.models.generate_content(
             model=vaani.MODEL,
             contents=ENTRY_PROMPT + text,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json", response_schema=Entry
             ),
         ).text
-    except (errors.ServerError, errors.ClientError) as error:
-        if isinstance(error, errors.ClientError) and error.code != 429:
-            raise
-        reason = "daily limit used up" if error.code == 429 else "busy"
-        print(f"Gemini is {reason} ({error.code}). Reading the entry with Groq instead...")
-    if not reply:
-        reply = vaani.groq.chat.completions.create(
+
+    def by_groq():
+        return vaani.groq.chat.completions.create(
             model=vaani.GROQ_MODEL,
             response_format={"type": "json_object"},
             messages=[{"role": "user", "content": ENTRY_PROMPT
                        + "Reply with only a JSON object with keys name, type, item, bill, paid_now, "
                        "amount, paid_all (use null for empty).\n\n" + text}],
         ).choices[0].message.content
+
+    reply, _ = vaani.first_answer([("Gemini", by_gemini), ("Groq", by_groq)], "udhaar entry")
     return parse_entry(reply)
 
 

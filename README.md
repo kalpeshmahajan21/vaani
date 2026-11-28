@@ -44,13 +44,18 @@ python app.py
 - `python udhaar.py`: record a shop credit or payment by voice; `python udhaar.py list` shows who owes what.
 
 ## Provider fallback
-Each step has a backup, so one service being down or out of quota doesn't stop the app.
+Each step has backups, so one service being down, out of quota or given a wrong key doesn't stop the app.
+A busy (503) or rate-limited (429) service gets one more try; after that, the next one in line takes over.
 
-| Step | First choice | Backup |
+| Step | First choice | Backups, in order |
 |---|---|---|
-| Speech to text | Sarvam (`saaras:v4`) | Gemini |
+| Speech to text | Sarvam (`saaras:v4`) | Gemini, then Groq Whisper (`whisper-large-v3`) |
 | Clean English | Gemini | Groq |
 | Reading the udhaar entry | Gemini | Groq |
+
+Each result says which service did each step, for example "Speech: Sarvam. English: Gemini.", and shows a "Fallback used" badge when a backup stepped in.
+Groq Whisper is the last resort: it answers, but its Marathi and mixed-language text is rougher than Sarvam's or Gemini's.
+If every service fails, the page shows one line: "All voice services are busy. Try again in a moment."
 
 ## How it was built
 Built with Claude Code. The coding prompts were dictated into Wispr Flow.

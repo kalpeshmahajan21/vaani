@@ -25,13 +25,17 @@ MODEL = "gemini-3.5-flash-lite"
 SARVAM_MODEL = "saaras:v4"  # v4 is the only Sarvam model that accepts the names list
 SARVAM_MODE = "codemix"  # English words in English letters, Hindi/Marathi in Devanagari
 GROQ_MODEL = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile is no longer offered on this Groq key
+GROQ_WHISPER_MODEL = "whisper-large-v3"  # last-resort speech-to-text; the turbo model misheard Marathi
+BUSY_CODES = {429, 503}  # "too many requests" / "busy": worth one more try before moving on
+RETRY_WAIT_SECONDS = 2
+ALL_BUSY_MESSAGE = "All voice services are busy. Try again in a moment."
 LANGUAGE_NAMES = {
     "hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English", "te-IN": "Telugu",
     "ta-IN": "Tamil", "kn-IN": "Kannada", "ml-IN": "Malayalam", "gu-IN": "Gujarati",
     "bn-IN": "Bengali", "pa-IN": "Punjabi", "ur-IN": "Urdu",
 }
 NAMES_HINT = ""  # names/terms that may come up, e.g. "Name One, Name Two"; "" turns it off
-TRIES = 3
+TRIES = 1  # with_retry() adds the one retry on 503/429; more waits here would stack
 WAIT_SECONDS = 5
 ROUNDS = 5
 SILENCE_PEAK = 300  # loudest sample below this (out of 32767) counts as silence; no API calls are made
@@ -55,6 +59,10 @@ LIMIT_MESSAGE = ("\nGemini's free daily limit for this model is used up. "
                  "Try again tomorrow, or change MODEL at the top of this file.")
 
 
+class AllBusyError(Exception):
+    """Every provider for a step failed. The user only ever sees ALL_BUSY_MESSAGE."""
+
+
 class Transcript(BaseModel):
     text: str
     languages: list[str]
@@ -68,6 +76,50 @@ client = genai.Client(
 sarvam = SarvamAI(api_subscription_key=os.getenv("SARVAM_API_KEY", "").strip())
 groq = OpenAI(api_key=os.getenv("GROQ_API_KEY", "").strip(),
               base_url="https://api.groq.com/openai/v1")
+
+
+def status_of(error):
+    # The HTTP status of a provider error (Gemini, Groq/OpenAI or Sarvam), or None.
+    for attribute in ("code", "status_code"):
+        value = getattr(error, attribute, None)
+        if isinstance(value, int):
+            return value
+    return None
+
+
+def with_retry(call):
+    # One more try after a short wait if the provider is busy (503) or rate-limited (429).
+    try:
+        return call()
+    except Exception as error:
+        if status_of(error) not in BUSY_CODES:
+            raise
+        print(f"Busy ({status_of(error)}). Trying once more in {RETRY_WAIT_SECONDS} seconds...")
+        time.sleep(RETRY_WAIT_SECONDS)
+        return call()
+
+
+def first_answer(steps, what):
+    # Ask each provider in turn until one answers. steps: [(name, call), ...]; a call returns
+    # its answer, or something empty for "answered, but heard/wrote nothing".
+    # Returns (answer, provider name). If every provider failed, raises AllBusyError.
+    # If they answered but found nothing, returns the last empty answer.
+    empty = None
+    for name, call in steps:
+        try:
+            answer = with_retry(call)
+        except Exception as error:
+            code = status_of(error)
+            print(f"{name} failed for {what} ({type(error).__name__}{f' {code}' if code else ''}). "
+                  "Trying the next one...")
+            continue
+        if answer and (not isinstance(answer, tuple) or answer[0]):
+            return answer, name
+        print(f"{name} returned no {what}. Trying the next one...")
+        empty = (answer, name)
+    if empty is not None:
+        return empty
+    raise AllBusyError(ALL_BUSY_MESSAGE)
 
 
 def ask_gemini(contents, config=None):
@@ -239,34 +291,36 @@ def transcribe_gemini(wav_bytes):
     return original, languages
 
 
+def transcribe_groq(wav_bytes):
+    # Groq Whisper: the last resort for speech. Rougher than Sarvam on mixed speech, but it answers.
+    reply = groq.audio.transcriptions.create(file=("clip.wav", wav_bytes), model=GROQ_WHISPER_MODEL,
+                                             response_format="verbose_json")
+    language = (getattr(reply, "language", None) or "unknown").title()
+    return (reply.text or "").strip(), [language]
+
+
 def get_transcript(wav_bytes):
-    # Try Sarvam first; if it fails or hears nothing, use Gemini.
+    # Speech chain: Sarvam, then Gemini audio, then Groq Whisper. Each gets one retry when busy.
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as file:
         file.write(wav_bytes)
     try:
-        original, languages = transcribe_sarvam(file.name)
-        if original:
-            return original, languages, "Sarvam"
-        print("Sarvam returned no text. Trying Gemini instead...")
-    except Exception as error:
-        print(f"Sarvam failed ({type(error).__name__}: {str(error)[:100]}). Trying Gemini instead...")
+        (original, languages), heard_by = first_answer([
+            ("Sarvam", lambda: transcribe_sarvam(file.name)),
+            ("Gemini", lambda: transcribe_gemini(wav_bytes)),
+            ("Groq", lambda: transcribe_groq(wav_bytes)),
+        ], "transcript")
     finally:
         os.remove(file.name)
-    original, languages = transcribe_gemini(wav_bytes)
-    return original, languages, "Gemini"
+    return original, languages, heard_by
 
 
 def to_simple_english(text):
-    # Gemini first; if Gemini is busy (or its daily limit is used up), try once with Groq.
+    # English chain: Gemini, then Groq. Each gets one retry when busy.
     prompt = english_prompt(text)
-    try:
-        return gemini_english(prompt), "Gemini"
-    except (errors.ServerError, errors.ClientError) as error:
-        if isinstance(error, errors.ClientError) and error.code != 429:
-            raise
-        reason = "daily limit used up" if error.code == 429 else "busy"
-        print(f"Gemini is {reason} ({error.code}). Trying Groq instead...")
-    return groq_english(prompt), "Groq"
+    return first_answer([
+        ("Gemini", lambda: gemini_english(prompt)),
+        ("Groq", lambda: groq_english(prompt)),
+    ], "English")
 
 
 def gemini_english(prompt):
@@ -396,11 +450,13 @@ def accuracy_test():
     print(f"Saved to {RESULTS_FILE}")
 
 
-PROVIDER_ERRORS = (errors.APIError, openai.APIError, sd.PortAudioError)
+PROVIDER_ERRORS = (AllBusyError, errors.APIError, openai.APIError, sd.PortAudioError)
 
 
 def explain_failure(error):
     # A plain-English message for the failures we expect, or None for real bugs.
+    if isinstance(error, AllBusyError):
+        return "\n" + ALL_BUSY_MESSAGE
     if isinstance(error, errors.ClientError) and error.code == 429:
         return LIMIT_MESSAGE
     if isinstance(error, errors.ServerError):

@@ -130,7 +130,12 @@ def process(upload):
     }
     result["fallbacks"] = [step for step in result["steps"] if step["by"] != step["first"]]
 
-    entry = udhaar.extract_entry(original, english)
+    try:
+        entry = udhaar.extract_entry(original, english)
+    except transcribe.AllBusyError:
+        # Keep the transcript on screen; only the udhaar reading is skipped.
+        result["entry_note"] = "Couldn't read a shop entry right now, so nothing was saved."
+        return result
     if entry.type is not None:  # it looks like a shop transaction
         problem = udhaar.entry_problem(entry)
         result["entry"] = entry.model_dump()
@@ -157,10 +162,13 @@ def index():
                 result = process(upload)
             except Exception as error:  # a web page must never crash on one bad request
                 transcribe, _ = pipeline()
-                message = transcribe.explain_failure(error)
-                app.logger.exception("Processing failed")
-                result = {"error": (message or "Something went wrong while processing that clip. "
-                                    "Check that your API keys are valid, then try again.").strip()}
+                if isinstance(error, transcribe.PROVIDER_ERRORS):
+                    # Never show raw provider errors; one friendly line instead.
+                    app.logger.warning("All providers failed: %s", type(error).__name__)
+                    result = {"error": transcribe.ALL_BUSY_MESSAGE}
+                else:
+                    app.logger.exception("Processing failed")
+                    result = {"error": "Something went wrong while processing that clip. Please try again."}
     ledger, total = ([], 0)
     if not missing:  # the credit book is always shown, after any recording or none
         _, udhaar = pipeline()
