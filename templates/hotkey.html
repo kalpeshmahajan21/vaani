@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% block title %}Hotkey · Vaani{% endblock %}
+{% block styles %}
+  .chip { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 5px 14px; border-radius: 999px; background: var(--green-100); color: var(--green-800); font-weight: 600; font-size: 0.9rem; }
+  .chip svg { width: 16px; height: 16px; }
+
+  /* The two key combinations, as keyboard keys */
+  .combos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 0 0 26px; }
+  .combo { padding: 24px 26px; overflow: hidden; }
+  .combo.lead { color: var(--cream); background: radial-gradient(120% 140% at 100% 0%, var(--green-700), var(--green-900) 60%, var(--green-950)); border: 0; box-shadow: 0 20px 40px rgba(11, 51, 32, 0.28); }
+  .combo .deco { position: absolute; right: 18px; bottom: 14px; width: 120px; height: 74px; color: rgba(246, 230, 204, 0.1); }
+  .combo.plain .deco { color: rgba(11, 51, 32, 0.06); }
+  .combo p.what { margin: 0; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .combo.lead p.what { color: var(--green-300); }
+  .keys-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 12px; }
+  .plus { font-family: var(--serif); font-size: 1.3rem; opacity: 0.55; }
+  kbd {
+    display: inline-grid; place-items: center; min-width: 62px; height: 52px; padding: 0 16px; border-radius: 14px;
+    font-family: var(--serif); font-weight: 700; font-size: 1.15rem; color: var(--green-900);
+    background: linear-gradient(180deg, #fffdf9, var(--beige-100)); border: 1px solid var(--beige-300);
+    box-shadow: 0 4px 0 var(--beige-300), 0 8px 16px rgba(50, 36, 16, 0.12);
+    animation: press 3.2s var(--ease-out) infinite; animation-delay: calc(var(--k, 0) * 80ms);
+  }
+  .combo.lead kbd { color: var(--cream); background: linear-gradient(180deg, #2a6a45, #164a2d); border-color: #0a2a19; box-shadow: 0 4px 0 #082214, 0 10px 18px rgba(0, 0, 0, 0.25); }
+  @keyframes press { 0%, 62%, 100% { transform: translateY(0); } 70%, 90% { transform: translateY(3px); box-shadow: 0 1px 0 var(--beige-300), 0 3px 8px rgba(50, 36, 16, 0.1); } }
+  .combo.lead kbd { animation-name: press-dark; }
+  @keyframes press-dark { 0%, 62%, 100% { transform: translateY(0); } 70%, 90% { transform: translateY(3px); box-shadow: 0 1px 0 #082214, 0 3px 8px rgba(0, 0, 0, 0.2); } }
+  .combo .result { margin: 0; font-size: 1.05rem; max-width: 30em; }
+  .combo.plain .result { color: var(--ink); }
+
+  /* Steps */
+  .guide { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 26px; align-items: start; }
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .step { position: relative; padding: 26px 28px 26px 92px; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; left: 26px; top: 24px; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center;
+    font-family: var(--serif); font-weight: 600; font-size: 1.2rem; color: var(--cream);
+    background: linear-gradient(180deg, var(--green-700), var(--green-900)); box-shadow: 0 8px 18px rgba(11, 51, 32, 0.25);
+  }
+  .step::after { content: ""; position: absolute; left: 47px; top: 76px; bottom: -20px; width: 2px; background: linear-gradient(var(--green-200), transparent); }
+  .step:last-child::after { display: none; }
+  .step h2 { margin: 0 0 4px; font-family: var(--serif); font-weight: 600; font-size: 1.3rem; }
+  .step .when { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
+  .step p, .step li { font-size: 1rem; }
+  .step p { margin: 10px 0 0; }
+  .step ul { margin: 10px 0 0; padding-left: 20px; }
+  .step li { margin: 4px 0; }
+  .step li::marker { color: var(--green-600); }
+
+  .term { margin: 12px 0 0; border-radius: 16px; overflow: hidden; background: #0d1f15; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 10px 24px rgba(11, 51, 32, 0.18); }
+  .term-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px 8px 16px; background: #143022; color: var(--green-300); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .term-bar .copy { min-height: 32px; padding: 0 12px; background: rgba(246, 230, 204, 0.08); color: var(--cream); border-color: rgba(246, 230, 204, 0.16); font-size: 0.82rem; letter-spacing: 0; text-transform: none; }
+  .term-bar .copy:hover { background: rgba(246, 230, 204, 0.16); }
+  .term pre { margin: 0; padding: 14px 16px 16px; overflow-x: auto; color: #e8f1e9; font: 0.92rem/1.6 ui-monospace, Consolas, "Cascadia Mono", monospace; white-space: pre; }
+  .term .p { color: #7fbf98; user-select: none; }
+  .term .c { color: #8aa596; }
+  .term .y { color: var(--cream); }
+
+  .say { margin: 12px 0 0; display: grid; gap: 10px; }
+  .bubble { position: relative; padding: 12px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.7); border: 1px solid var(--line); }
+  .bubble .label { margin-bottom: 2px; }
+  .bubble.you { border-top-left-radius: 6px; }
+  .bubble.out { border-top-right-radius: 6px; background: var(--green-100); border-color: var(--green-200); }
+  .bubble p { margin: 0; font-size: 1.05rem; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+  .flow span.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--green-900); color: var(--cream); font-family: var(--serif); font-weight: 700; font-size: 0.92rem; box-shadow: 0 6px 14px rgba(11, 51, 32, 0.22); }
+  .flow span.pill svg { width: 22px; height: 12px; }
+  .flow .arrow { color: var(--muted); }
+
+  .json { margin: 12px 0 0; padding: 14px 16px; border-radius: 16px; background: var(--beige-50); border: 1px solid var(--line); overflow-x: auto; font: 0.88rem/1.6 ui-monospace, Consolas, monospace; color: var(--ink); }
+
+  /* Side column */
+  .side { display: grid; gap: 22px; position: sticky; top: 96px; }
+  .side .card { padding: 22px 24px; }
+  .side h2 { margin: 0 0 12px; font-family: var(--serif); font-weight: 600; font-size: 1.2rem; }
+  .store { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+  .store li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 2px 12px; align-items: start; }
+  .store .ic { grid-row: span 2; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--green-100); color: var(--green-800); }
+  .store .ic.no { background: var(--beige-100); color: var(--muted); }
+  .store .ic svg { width: 18px; height: 18px; }
+  .store strong { font-weight: 600; }
+  .store code { font-size: 0.9em; }
+  .store span { color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+  .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .checks li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 0.95rem; color: var(--muted); }
+  .checks li:first-child { border-top: 0; padding-top: 0; }
+  .checks strong { display: block; color: var(--ink); font-weight: 600; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; padding: 1px 6px; border-radius: 6px; background: rgba(11, 51, 32, 0.06); }
+  .term code, .json code { padding: 0; background: none; }
+  .checks code, .store code { white-space: nowrap; }
+
+  @media (max-width: 1100px) { .guide { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
+  @media (max-width: 760px) {
+    .combos { grid-template-columns: minmax(0, 1fr); }
+    .step { padding: 22px 18px 22px 72px; }
+    .step::before { left: 16px; width: 40px; height: 40px; }
+    .step::after { left: 35px; }
+    kbd { min-width: 54px; height: 46px; font-size: 1rem; padding: 0 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { kbd { animation: none; } }
+{% endblock %}
+{% block content %}
+  <div class="page-head" data-reveal>
+    <h1>Desktop <em>Hotkey</em></h1>
+    <p>Type by voice in any Windows app: Notepad, WhatsApp, Word, a browser. Hold two keys, speak in Hindi, Marathi or Hinglish, let go, and the English appears where you were typing.</p>
+    <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Windows only · runs on your own PC, not in the browser</span>
+  </div>
+
+  <div class="combos">
+    <section class="card combo lead" data-reveal style="--i:1" aria-label="English shortcut">
+      <svg class="deco" viewBox="0 0 72 44" fill="currentColor" aria-hidden="true"><use href="#vaani-wave" width="72" height="44"/></svg>
+      <p class="what">Type in English</p>
+      <div class="keys-row"><kbd>Ctrl</kbd><span class="plus" aria-hidden="true">+</span><kbd style="--k:1">Alt</kbd></div>
+      <p class="result">Hold, speak, let go. The clean English is pasted where your cursor is, and stays on the clipboard.</p>
+    </section>
+    <section class="card combo plain" data-reveal style="--i:2" aria-label="Udhaar shortcut">
+      <svg class="deco" viewBox="0 0 72 44" fill="currentColor" aria-hidden="true"><use href="#vaani-wave" width="72" height="44"/></svg>
+      <p class="what">Save an udhaar entry</p>
+      <div class="keys-row"><kbd>Ctrl</kbd><span class="plus" aria-hidden="true">+</span><kbd style="--k:1">Shift</kbd><span class="plus" aria-hidden="true">+</span><kbd style="--k:2">Alt</kbd></div>
+      <p class="result">Hold all three, say the entry, let go. Vaani works out the bill, what was paid and what is left on udhaar.</p>
+    </section>
+  </div>
+
+  <div class="guide">
+    <ol class="steps">
+      <li class="card step" data-reveal style="--i:3">
+        <h2>Get ready</h2>
+        <p class="when">Once</p>
+        <ul>
+          <li>A Windows PC with a microphone.</li>
+          <li>Python 3.12 or newer from <strong>python.org</strong>. While installing, tick <strong>“Add python.exe to PATH”</strong>.</li>
+          <li>Your keys in the <code>.env</code> file in the Vaani folder (the same file Docker uses). The hotkey reads keys from <code>.env</code>, not from this browser.</li>
+        </ul>
+        <div class="term">
+          <div class="term-bar">Check Python<button type="button" class="copy" data-copy="python --version">Copy</button></div>
+          <pre><span class="p">PS&gt; </span>python --version
+<span class="c">Python 3.12.x   ← 3.12 or higher is fine</span></pre>
+        </div>
+      </li>
+
+      <li class="card step" data-reveal style="--i:4">
+        <h2>Install</h2>
+        <p class="when">Once, about a minute</p>
+        <p>Open PowerShell in the Vaani folder (in File Explorer: click the address bar, type <code>powershell</code>, press Enter), then install the hotkey's packages:</p>
+        <div class="term">
+          <div class="term-bar">Install<button type="button" class="copy" data-copy="python -m pip install -r requirements-hotkey.txt">Copy</button></div>
+          <pre><span class="p">PS&gt; </span>python -m pip install -r requirements-hotkey.txt
+<span class="c">… Successfully installed numpy sounddevice google-genai sarvamai …</span></pre>
+        </div>
+        <p>Easier: double-click <code>start-hotkey.bat</code>. The first time, it installs these packages by itself.</p>
+      </li>
+
+      <li class="card step" data-reveal style="--i:5">
+        <h2>Start</h2>
+        <p class="when">Each time you turn on the PC</p>
+        <p>Double-click <code>start-hotkey.bat</code>, or type:</p>
+        <div class="term">
+          <div class="term-bar">Start<button type="button" class="copy" data-copy="python hotkey.py">Copy</button></div>
+          <pre><span class="p">PS&gt; </span>python hotkey.py
+<span class="y">Vaani hotkey running. Hold Ctrl+Alt to speak.</span>
+  Let go: the English is pasted where you are typing.
+  Hold Ctrl+Shift+Alt, speak, let go: the entry is saved in the udhaar book.
+  Hold only those keys. Any other key pressed with them cancels the recording.
+  Keep this window open. Press Ctrl+C here to stop.
+<span class="y">[hotkey] Ctrl+Alt is ready.
+[hotkey] Ctrl+Shift+Alt is ready.</span></pre>
+        </div>
+        <p>Keep this window open (you can minimise it). Two “ready” lines mean it is listening for the keys.</p>
+      </li>
+
+      <li class="card step" data-reveal style="--i:6">
+        <h2>Type by voice</h2>
+        <p class="when">Any time</p>
+        <ul>
+          <li>Click where you want the text, for example a WhatsApp chat box.</li>
+          <li>Hold <strong>Ctrl + Alt</strong>. After a moment a soft chime plays and a small green pill appears above the taskbar.</li>
+          <li>Speak while holding. The little wave in the pill moves with your voice.</li>
+          <li>Let go. The English appears in the box, and the pill fades away.</li>
+        </ul>
+        <div class="flow" aria-label="What the pill shows">
+          <span class="pill"><svg viewBox="0 0 72 44" fill="currentColor" aria-hidden="true"><use href="#vaani-wave" width="72" height="44"/></svg>Listening…</span><span class="arrow" aria-hidden="true">→</span>
+          <span class="pill"><svg viewBox="0 0 72 44" fill="currentColor" aria-hidden="true"><use href="#vaani-wave" width="72" height="44"/></svg>Writing English…</span><span class="arrow" aria-hidden="true">→</span>
+          <span>the English appears</span>
+        </div>
+        <div class="say">
+          <div class="bubble you"><p class="label">You say</p><p lang="hi">कल सुबह दुकान पर पचास किलो चावल चाहिए, और बिल WhatsApp पर भेज देना।</p></div>
+          <div class="bubble out"><p class="label">Vaani types</p><p>I need fifty kilos of rice at the shop tomorrow morning. Please send the bill on WhatsApp.</p></div>
+        </div>
+      </li>
+
+      <li class="card step" data-reveal style="--i:7">
+        <h2>Save udhaar by voice</h2>
+        <p class="when">When a customer buys on credit or pays back</p>
+        <ul>
+          <li>Hold <strong>Ctrl + Shift + Alt</strong> together, say the entry, let go.</li>
+          <li>The pill shows what was saved, for example “Saved: Karishma, ₹200 on udhaar”.</li>
+        </ul>
+        <div class="say">
+          <div class="bubble you"><p class="label">You say</p><p lang="hi">करिश्मा ने ₹800 का सामान खरीदा और उसमें से उसने ₹600 दिए।</p></div>
+          <div class="bubble out"><p class="label">Vaani saves</p><p>Karishma · bill ₹800 · paid now ₹600 · <strong>₹200 on udhaar</strong></p></div>
+          <div class="bubble you"><p class="label">Later you say</p><p lang="hi">करिश्मा ने 200 रुपये दिए।</p></div>
+          <div class="bubble out"><p class="label">Vaani saves</p><p>Karishma · <strong>paid back ₹200</strong> · now owes nothing</p></div>
+        </div>
+        <p>Each entry is added to <code>udhaar.json</code> in the Vaani folder, like this:</p>
+        <pre class="json"><code>{
+  "time": "2026-11-29 18:40",
+  "name": "Karishma",
+  "amount": 200.0,       <span class="c">← left on udhaar</span>
+  "bill": 800.0,
+  "paid_now": 600.0,
+  "item": "goods",
+  "type": "credit",
+  "said": "करिश्मा ने ₹800 का सामान खरीदा …"
+}</code></pre>
+        <p>To see who owes what from the hotkey's book:</p>
+        <div class="term">
+          <div class="term-bar">Udhaar list<button type="button" class="copy" data-copy="python udhaar.py list">Copy</button></div>
+          <pre><span class="p">PS&gt; </span>python udhaar.py list
+--- Udhaar list ---
+Karishma        owes Rs 200
+TOTAL OWED      Rs 200</pre>
+        </div>
+      </li>
+
+      <li class="card step" data-reveal style="--i:8">
+        <h2>Stop</h2>
+        <p class="when">When you are done</p>
+        <p>Click the hotkey's window and press <strong>Ctrl + C</strong>, or just close the window. Nothing keeps running after that.</p>
+        <div class="term">
+          <div class="term-bar">Stop</div>
+          <pre><span class="p">(press Ctrl+C)</span>
+<span class="y">Stopped.</span></pre>
+        </div>
+      </li>
+    </ol>
+
+    <aside class="side">
+      <section class="card" data-reveal style="--i:4" aria-labelledby="stored">
+        <h2 id="stored">What is stored, and where</h2>
+        <ul class="store">
+          <li><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c2.8-1.4 5.8-1.4 9 .6v13c-3.2-2-6.2-2-9-.6z"/><path d="M21 5.5c-2.8-1.4-5.8-1.4-9 .6v13c3.2-2 6.2-2 9-.6z"/></svg></span>
+            <strong><code>udhaar.json</code></strong><span>Udhaar entries from Ctrl+Shift+Alt, on this PC in the Vaani folder. It is the hotkey's own book, separate from the Udhaar Book page here (that one lives in Docker).</span></li>
+          <li><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><use href="#vaani-wave" x="1" y="5" width="22" height="14"/></svg></span>
+            <strong><code>last_recording.wav</code></strong><span>Only your latest recording, replaced every time. Kept so a bad result can be checked.</span></li>
+          <li><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5h6V3H9z"/></svg></span>
+            <strong>Clipboard</strong><span>The English text, until you copy something else.</span></li>
+          <li><span class="ic no" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg></span>
+            <strong>Not saved</strong><span>The English you dictate (it is only pasted), the transcript (shown in the window only), your API keys (read from <code>.env</code>, never shown), and key presses.</span></li>
+          <li><span class="ic no" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12M12 6l6 6-6 6"/></svg></span>
+            <strong>Sent out</strong><span>Your recording goes to Sarvam (or Groq if Sarvam is busy) to turn speech into words; the words go to Gemini (or Groq) for the English. Nothing else leaves the PC.</span></li>
+        </ul>
+      </section>
+
+      <section class="card" data-reveal style="--i:5" aria-labelledby="checks">
+        <h2 id="checks">If something doesn't work</h2>
+        <ul class="checks">
+          <li><strong>Nothing happens when I hold the keys</strong>Hold only Ctrl and Alt, nothing else, for about half a second. Any other key cancels it. Check the window still says “ready”.</li>
+          <li><strong>“Hold the keys while you speak”</strong>You let go too early. Keep holding for the whole sentence.</li>
+          <li><strong>“I didn't hear anything”</strong>Test the microphone: <code>python hotkey.py --test</code> records 3 seconds and shows what it heard. It pastes nothing.</li>
+          <li><strong>See the pill without speaking</strong><code>python hotkey.py --demo</code></li>
+          <li><strong>Are my keys reaching Vaani?</strong><code>python hotkey.py --log-keys</code> prints each key press in the window (never saved).</li>
+          <li><strong>“No module named 'numpy'”</strong>The packages were installed for another Python. Run the Install step again.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll(".copy[data-copy]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      navigator.clipboard.writeText(button.dataset.copy).then(function () {
+        button.textContent = "Copied";
+        setTimeout(function () { button.textContent = "Copy"; }, 1600);
+      });
+    });
+  });
+</script>
+{% endblock %}

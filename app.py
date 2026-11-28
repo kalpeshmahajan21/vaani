@@ -475,6 +475,12 @@ def history():
     return render_template("history.html", page="history")
 
 
+@app.route("/hotkey")
+def hotkey_guide():
+    # Step-by-step guide for the Windows desktop hotkey (hotkey.py). A plain page, no keys needed.
+    return render_template("hotkey.html", page="hotkey")
+
+
 @app.route("/check-key", methods=["POST"])
 def check_key_route():
     # The Keys panel's Test button. The key is used for this one call only: never saved or logged.
