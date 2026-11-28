@@ -6,32 +6,33 @@ Most Indians speak in a mix — Hindi, Marathi, English, all in one sentence. Ex
 ## Impact
 Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/Marathi can now speak naturally and get clean English output — useful for notes, messages, forms, or documentation — without changing how they talk or learning a new tool's rules. Built with a multi-provider fallback (Sarvam, Gemini, Groq) so it keeps working even when one service is down, which matters for something meant to be used daily, not just in a demo.
 
+## What Vaani does
+- **Speak, get clean English.** Talk in Hindi, Marathi, Hinglish or English, mixed however you like. Vaani shows your words in their own script, then a clean English version.
+- **Udhaar book by voice.** For shopkeepers: say an entry like "Ramesh ne paanch sau rupaye ka gehu udhaar liya". Vaani saves the customer, amount and item, and keeps a table of who owes what.
+
 ## Run it
+1. Copy `.env.example` to `.env` and put in your own keys:
 
-### 1. Add your API keys
-Copy `.env.example` to `.env` and replace the placeholders with your own keys:
+   | Key | Get one at |
+   |---|---|
+   | `SARVAM_API_KEY` | https://dashboard.sarvam.ai |
+   | `GEMINI_API_KEY` | https://aistudio.google.com/apikey |
+   | `GROQ_API_KEY` | https://console.groq.com/keys |
 
-| Key | Get one at |
-|---|---|
-| `SARVAM_API_KEY` | https://dashboard.sarvam.ai |
-| `GEMINI_API_KEY` | https://aistudio.google.com/apikey |
-| `GROQ_API_KEY` | https://console.groq.com/keys |
+2. Run:
 
-Without keys the page still opens and tells you which ones are missing.
+   ```
+   docker compose up --build
+   ```
 
-### 2. Start the web page
-With Docker:
+3. Open http://localhost:3000. Click **Start recording**, speak (up to 30 seconds), click **Stop recording**.
+   If the browser can't use the microphone, an upload box appears instead.
 
-```
-docker compose up --build
-```
+### With no keys
+The app still opens. It shows "API key not set — see README to add your own" and lists the missing keys. The record button is turned off. Nothing crashes.
 
-Then open http://localhost:3000, click **Start recording**, speak (up to 30 seconds), and click **Stop recording**.
-If the browser can't use the microphone, an upload box appears instead so you can send a voice clip.
-You get the original words in their own script, clean English, and, for shop sentences like
-"Ramesh ne paanch sau rupaye ka gehu udhaar liya", the credit entry and the updated credit book.
-
-Without Docker (Python 3.12+ and ffmpeg installed):
+### Without Docker
+Needs Python 3.12+ and ffmpeg.
 
 ```
 pip install -r requirements.txt
@@ -41,3 +42,15 @@ python app.py
 ### Command-line tools
 - `python transcribe.py`: record 15 seconds from the microphone and print the original and the English.
 - `python udhaar.py`: record a shop credit or payment by voice; `python udhaar.py list` shows who owes what.
+
+## Provider fallback
+Each step has a backup, so one service being down or out of quota doesn't stop the app.
+
+| Step | First choice | Backup |
+|---|---|---|
+| Speech to text | Sarvam (`saaras:v4`) | Gemini |
+| Clean English | Gemini | Groq |
+| Reading the udhaar entry | Gemini | Groq |
+
+## How it was built
+Built with Claude Code. The coding prompts were dictated into Wispr Flow.
