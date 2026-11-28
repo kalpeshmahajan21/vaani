@@ -5,7 +5,7 @@
     .statement-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 18px; }
     .statement-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.9rem; }
     .statement-head .owes-now { margin: 0; font-size: 1.1rem; }
-    .statement-head .owes-now strong { font-family: var(--serif); font-weight: 400; font-size: 1.6rem; color: var(--brand); }
+    .statement-head .owes-now strong { font-family: var(--serif); font-weight: 500; font-size: 1.6rem; color: var(--green-800); }
     .statement td { vertical-align: top; }
     .statement .date { white-space: nowrap; color: var(--muted); font-size: 0.92rem; }
     .statement .items { overflow-wrap: anywhere; }
@@ -16,8 +16,8 @@
     }
 {% endblock %}
 {% block content %}
-  <a class="details back" href="{{ url_for('book') }}">← Back to the udhaar book</a>
-  <section class="card panel" aria-labelledby="customer-title">
+  <a class="details back" href="{{ url_for('book') }}" data-reveal>← Back to the Udhaar Book</a>
+  <section class="card panel" aria-labelledby="customer-title" data-reveal style="--i:1">
     <div class="statement-head">
       <h2 id="customer-title">{{ name }}</h2>
       {% if lines %}

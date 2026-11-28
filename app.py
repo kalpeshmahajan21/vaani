@@ -89,15 +89,64 @@ def missing_keys(sent=None):
     return [name for name in KEY_NAMES if not env_has(name) and not sent.get(KEY_FIELDS[name])]
 
 
+@app.context_processor
+def server_key_flags():
+    # Every page's header shows whether keys are ready. Only yes/no per service: never a key.
+    return {"server_keys": {KEY_FIELDS[name]: env_has(name) for name in KEY_NAMES}}
+
+
+MAX_KEYS = 10  # the Keys panel holds up to 10 keys in all
+
+
+def good_key(value):
+    return bool(value) and len(value) <= 300 and value.isprintable()
+
+
 def sent_keys():
-    # Keys the browser sent from its Keys panel. Used for this request only:
-    # never saved, never logged, never put back into the page.
-    keys = {}
-    for name, provider in KEY_FIELDS.items():
-        value = request.form.get(f"{provider}_key", "").strip()
-        if value and len(value) <= 300 and value.isprintable():
-            keys[provider] = value
+    # Keys the browser sent from its Keys panel, in order: several keys for one service are
+    # backups for each other. Used for this request only: never saved, never logged,
+    # never put back into the page.
+    keys, count = {}, 0
+    for provider in KEY_FIELDS.values():
+        for value in request.form.getlist(f"{provider}_key"):
+            value = value.strip()
+            if good_key(value) and count < MAX_KEYS:
+                keys.setdefault(provider, []).append(value)
+                count += 1
     return keys
+
+
+KEY_CHECK_MESSAGES = {
+    "ok": "Working",
+    "invalid": "Key not accepted. Check that you copied all of it.",
+    "limit": "Key is valid, but its limit is used up for now.",
+    "offline": "Couldn't reach {service}. Check the internet connection.",
+    "error": "{service} gave an unexpected answer. Try again in a minute.",
+}
+
+
+def check_key(transcribe, provider, key):
+    # One small call that needs a valid key: Gemini model info, the Groq model list, and
+    # Sarvam's language check on one word. Returns ("ok" | "invalid" | ..., HTTP code or None).
+    made = transcribe.make_client(provider, key)
+    try:
+        if provider == "gemini":
+            made.models.get(model=transcribe.MODEL)
+        elif provider == "groq":
+            made.models.list()
+        else:
+            made.text.identify_language(input="namaste")
+        return "ok", None
+    except Exception as error:
+        code = transcribe.status_of(error)
+        text = type(error).__name__ + " " + str(getattr(error, "message", "") or "")
+        if code in (401, 403) or (code == 400 and "API key" in str(error)):
+            return "invalid", code
+        if code == 429:
+            return "limit", code
+        if code is None and any(word in text for word in ("Connect", "Timeout", "Network")):
+            return "offline", None
+        return "error", code
 
 
 _pipeline = None
@@ -285,7 +334,18 @@ def index():
             result = {"error": "Please choose an audio file first."}
         else:
             result = run_safely(upload.read(), sent, upload_seconds=time.perf_counter() - started)
-    return render_template("index.html", missing=missing, result=result, page="voice")
+    return render_template("index.html", missing=missing, result=result, page="voice",
+                           summary=book_summary())
+
+
+def book_summary():
+    # For the Udhaar card on the Voice page: customers who owe, and the total owed.
+    # None while the libraries are still loading (just after a start), so the page never waits.
+    if _pipeline is None:
+        return None
+    _, udhaar = _pipeline
+    ledger, total = ledger_rows(udhaar)
+    return {"owing": sum(1 for row in ledger if row["owes"] > 0), "customers": len(ledger), "total": total}
 
 
 def log_timing(watch, upload_seconds, total, result):
@@ -415,6 +475,26 @@ def history():
     return render_template("history.html", page="history")
 
 
+@app.route("/check-key", methods=["POST"])
+def check_key_route():
+    # The Keys panel's Test button. The key is used for this one call only: never saved or logged.
+    # With no key sent, the server's own .env key for that service is tested.
+    provider = request.form.get("provider", "")
+    key = request.form.get("key", "").strip()
+    if provider not in KEY_FIELDS.values() or (key and not good_key(key)):
+        return {"state": "error", "message": "Pick a service and paste a key."}, 400
+    env_name = next(name for name, field in KEY_FIELDS.items() if field == provider)
+    if not key and not env_has(env_name):
+        return {"state": "missing", "message": "No key to test. Paste one first."}
+    transcribe, _ = pipeline()
+    state, code = check_key(transcribe, provider, key or None)
+    message = KEY_CHECK_MESSAGES[state].format(service=provider.title())
+    if state == "error" and code:
+        message += f" (code {code})"
+    timing_log.info("Key check: %s %s", provider, state)  # never the key itself
+    return {"state": state, "message": message}
+
+
 @app.route("/keys")
 def keys():
     # The Keys panel. Keys typed here stay in the browser (localStorage); the server only
@@ -436,6 +516,10 @@ def customer(name):
               "owes": lines[-1]["balance"]}
     return render_template("customer.html", name=name, lines=lines, totals=totals, page="book")
 
+
+# Load the AI libraries in the background as soon as the server starts, so neither the
+# first page nor the first clip waits for them. Needs no keys.
+threading.Thread(target=pipeline, daemon=True).start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "3000")))

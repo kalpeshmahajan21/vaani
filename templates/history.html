@@ -4,10 +4,10 @@
   .history-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin: 0 0 18px; }
 
   .history-head p { margin: 4px 0 0; color: var(--muted); }
-  .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
-  .btn.quiet:hover { background: var(--card); }
-  .history-list { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .history-item { padding: 22px 24px; }
+  .history-head h1 em { color: var(--green-700); }
+  .history-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+  .history-item { padding: 24px 26px; animation: rise 620ms var(--ease-out) both; transition: transform 400ms var(--spring), box-shadow 300ms ease; }
+  .history-item:hover { transform: translateY(-3px); box-shadow: var(--shadow-lift); }
   .history-item .when { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
   .history-item .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .history-item .meta { margin-top: 16px; }
@@ -16,9 +16,9 @@
 {% endblock %}
 {% block content %}
   <section aria-labelledby="history-title">
-    <div class="history-head page-head">
+    <div class="history-head page-head" data-reveal>
       <div>
-        <h1 id="history-title">History</h1>
+        <h1 id="history-title">Your <em>History</em></h1>
         <p>Your last 50 results. Kept only in this browser, never on the server.</p>
       </div>
       <button type="button" class="btn quiet" id="clear-history" hidden>Clear history</button>

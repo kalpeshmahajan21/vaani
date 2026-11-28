@@ -30,9 +30,9 @@ Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/M
    If the browser can't use the microphone, an upload box appears instead.
 
 ### Pages
-The left sidebar (a top bar on a phone) has four pages:
-- **Voice**: the mic. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows the detected language and two cards, Original and English, each with Copy. The Original card appears as soon as speech-to-text finishes; the English card says "Writing English…" until the cleanup is done. If you spoke plain English, the cleanup step is skipped. Under the recorder, **Recent** shows your last 3 results from this browser's History.
-- **Udhaar book** (`/book`): who owes what. Click a name for the full statement.
+The top bar has four tabs: Voice, Udhaar Book, History and Keys. A green pill slides to the tab under your pointer and glides over from the last page's tab when you switch. On a phone the tabs sit in a bar at the bottom. The right corner says "Keys ready" or how many keys are missing. Colours and logo: dark green and beige, with the Vaani wave.
+- **Voice**: a big mic with the Vaani waves on both sides. They breathe gently, and move with your voice while you record. While recording, a bar shows the time (up to 00:30), a level meter, **Pause/Resume** and **Stop**. The language chips (Hinglish, English, Hindi, Marathi) light up for the language Vaani heard. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows two cards, **Your speech** → **Fluent English**, each with Copy; the English card also has a speaker button that reads it aloud (the browser's own voice). "Your speech" appears as soon as speech-to-text finishes; the English card says "Writing English…" until the cleanup is done. If you spoke plain English, the cleanup step is skipped. The right column has the **Udhaar** card (total owed and how many customers owe, with "Open Udhaar Book") and **Recent History**: your last 4 results with a play button and "View all".
+- **Udhaar Book** (`/book`): totals at the top, then who owes what. Click a name for the full statement.
 - **History** and **Keys**: below.
 
 ### English cleanup and styles
@@ -57,17 +57,20 @@ Timing: upload 0.00s, prepare 0.06s, speech 1.19s (Sarvam), english 1.88s (Gemin
 
 Only step names, seconds and service names are logged: never keys, audio or what was said. The first clip after a start also shows `first-run load`, the one-time time to load the AI libraries.
 
-### Keys panel (no .env needed)
-Open **Keys** in the sidebar and paste your Sarvam, Gemini and Groq keys.
-They stay in your browser (localStorage) and are sent with each recording. The server uses them for that one request only and never saves or logs them.
-They are shown masked (only the last 4 characters), and **Clear** removes them. A key saved here is used instead of the one in `.env`.
+### Keys page (no .env needed)
+Open **Keys** and press **Add API key** for each key, up to 10. Each row has the service (Sarvam, Gemini or Groq), a name you choose, the key, a **Test** button and a remove button (press it twice).
+- **Test** asks that service once whether the key works and shows "Working", "Key not accepted", or "limit used up". The key is used for that one check only, never saved or logged on the server.
+- Several keys for one service are backups: Vaani tries them top to bottom, so when one key is out of quota or refused, the next one takes over.
+- Keys stay in your browser (localStorage) and are sent with each recording. The server uses them for that one request only and never saves or logs them. After pasting, only the first and last 4 characters are shown.
+- Keys from `.env` show on the right under "Keys on the server", with their own Test button (the value is never shown). A key saved in the browser is used first.
+- Keys saved by the older one-key-per-service panel move into the new list by themselves.
 
 ### History
-Open **History** in the sidebar to see your last 50 results: time, original text, English text and which services did each step, with Copy buttons.
+Open **History** to see your last 50 results: time, original text, English text and which services did each step, with Copy buttons.
 History is stored only in your browser (localStorage), never on the server or in any file. **Clear history** deletes it.
 
 ### With no keys
-The app still opens and the udhaar book still shows. It says "API key not set", with a link to the Keys panel, and lists the missing keys. The record button is turned off until keys are added. Nothing crashes.
+The app still opens and the Udhaar Book still shows. It says "API key not set", with a link to the Keys page, and lists the missing keys. The record button is turned off until keys are added. Nothing crashes.
 
 ### Without Docker
 Needs Python 3.12+ and ffmpeg.

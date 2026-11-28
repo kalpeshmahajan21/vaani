@@ -1,24 +1,23 @@
 {# One finished result. Rendered inside the Voice page, and sent as HTML at the end of a live /process stream. #}
 {# Also rendered early, with pending_english set, as soon as speech-to-text finishes. #}
+{% set copy_icon %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>{% endset %}
+{% set speak_icon %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>{% endset %}
 {% if result.error %}
-  <section class="card result-error" role="alert">
+  <section class="card result-error" role="alert" data-reveal>
     <p class="error">{{ result.error }}</p>
   </section>
   {% if result.original %}
   {# The English step failed, but what was heard is still worth showing. #}
-  <article class="card result-card" aria-labelledby="original-label">
+  <article class="card result-card" aria-labelledby="original-label" data-reveal style="--i:1">
     <div class="row-head">
-      <p class="label" id="original-label">Original</p>
-      <button type="button" class="copy" data-copy="original-text" aria-label="Copy original text">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
-        <span>Copy</span>
-      </button>
+      <p class="label" id="original-label">Your speech</p>
+      <button type="button" class="copy" data-copy="original-text" aria-label="Copy your speech">{{ copy_icon }}<span>Copy</span></button>
     </div>
     <p class="text" lang="mul" id="original-text">{{ result.original }}</p>
   </article>
   {% endif %}
 {% else %}
-  <div class="result-meta">
+  <div class="result-meta" data-reveal>
     {% for language in (result.language_list or [result.languages]) %}
     <span class="lang-badge"><span class="sr-only">Detected language: </span>{{ language }}</span>
     {% endfor %}
@@ -26,23 +25,21 @@
     {% if result.fallbacks %}<span class="badge">Fallback used</span>{% endif %}
   </div>
   <div class="result-grid">
-    <article class="card result-card" aria-labelledby="original-label">
+    <article class="card result-card" aria-labelledby="original-label" data-reveal style="--i:1">
       <div class="row-head">
-        <p class="label" id="original-label">Original</p>
-        <button type="button" class="copy" data-copy="original-text" aria-label="Copy original text">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
-          <span>Copy</span>
-        </button>
+        <p class="label" id="original-label">Your speech{% if result.languages %} <span class="label-lang">({{ result.languages }})</span>{% endif %}</p>
+        <button type="button" class="copy" data-copy="original-text" aria-label="Copy your speech">{{ copy_icon }}<span>Copy</span></button>
       </div>
       <p class="text" lang="mul" id="original-text">{{ result.original }}</p>
     </article>
-    <article class="card result-card is-english" aria-labelledby="english-label">
+    <span class="result-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    <article class="card result-card is-english" aria-labelledby="english-label" data-reveal style="--i:2">
       <div class="row-head">
-        <p class="label" id="english-label">English</p>
-        <button type="button" class="copy" id="copy" data-copy="english" aria-label="Copy English text"{% if result.pending_english %} disabled{% endif %}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
-          <span>Copy</span>
-        </button>
+        <p class="label" id="english-label">Fluent English <span class="label-lang">(Vaani)</span></p>
+        <span class="card-tools">
+          <button type="button" class="icon-btn speak" data-speak="english" aria-label="Read the English aloud"{% if result.pending_english %} disabled{% endif %}>{{ speak_icon }}</button>
+          <button type="button" class="copy" id="copy" data-copy="english" aria-label="Copy English text"{% if result.pending_english %} disabled{% endif %}>{{ copy_icon }}<span>Copy</span></button>
+        </span>
       </div>
       {% if result.pending_english %}
       <p class="text english is-pending" id="english" aria-live="polite" aria-busy="true">Writing English…</p>
@@ -69,7 +66,7 @@
 
   {% set entry = result.entry %}
   {% if entry %}
-  <article class="card entry-strip {% if result.saved %}saved{% endif %}" aria-label="Udhaar entry">
+  <article class="card entry-strip {% if result.saved %}saved{% endif %}" aria-label="Udhaar entry" data-reveal style="--i:3">
     <div class="entry-main">
       <p class="label">Udhaar entry</p>
       <p class="entry-name">{{ entry.name or "Name not heard" }}
@@ -85,7 +82,7 @@
       <dt>Items</dt><dd>{{ entry.item or "—" }}</dd>
     </dl>
     <p class="entry-note {% if not result.saved %}warn{% endif %}">{{ result.entry_note }}
-      {% if result.saved %}<a class="details" href="{{ url_for('book') }}">Open the udhaar book</a>{% endif %}</p>
+      {% if result.saved %}<a class="details" href="{{ url_for('book') }}">Open the Udhaar Book</a>{% endif %}</p>
   </article>
   {% elif result.entry_note %}
   <p class="meta">{{ result.entry_note }}</p>

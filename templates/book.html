@@ -1,12 +1,39 @@
 {% extends "base.html" %}
-{% block title %}Udhaar book · Vaani{% endblock %}
+{% block title %}Udhaar Book · Vaani{% endblock %}
+{% block styles %}
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0 0 22px; }
+  .tile { padding: 20px 24px; }
+  .tile.lead-tile { color: var(--cream); background: radial-gradient(120% 120% at 100% 0%, var(--green-700), var(--green-900) 62%, var(--green-950)); border: 0; box-shadow: 0 20px 40px rgba(11, 51, 32, 0.28); overflow: hidden; }
+  .tile.lead-tile .deco { position: absolute; right: 14px; top: 50%; width: 150px; height: 92px; transform: translateY(-50%); color: rgba(246, 230, 204, 0.12); }
+  .tile p { margin: 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .tile.lead-tile p { color: var(--green-300); }
+  .tile strong { display: block; margin-top: 6px; font-family: var(--serif); font-weight: 500; font-size: 2.1rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .avatar { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-right: 12px; border-radius: 12px; background: var(--green-100); color: var(--green-800); font-family: var(--serif); font-weight: 600; vertical-align: middle; flex: none; }
+  .who-cell { display: flex; align-items: center; }
+  @media (max-width: 760px) { .tiles { grid-template-columns: 1fr 1fr; } .tile.lead-tile { grid-column: 1 / -1; } .avatar { display: none; } }
+{% endblock %}
 {% block content %}
-  <div class="page-head">
-    <h1>Udhaar book</h1>
+  <div class="page-head" data-reveal>
+    <h1>Udhaar <em>Book</em></h1>
     <p>Who owes what. Add an entry from the Voice page by saying it, like “Ramesh ne paanch sau ka gehu udhaar liya.”</p>
   </div>
 
-  <section class="card panel" aria-label="Customers">
+  {% if ledger %}
+  <div class="tiles">
+    <div class="card tile lead-tile" data-reveal style="--i:1">
+      <svg class="deco" viewBox="14 28 72 44" fill="currentColor" aria-hidden="true"><use href="#vaani-wave"/></svg>
+      <p>Total owed</p><strong>₹{{ "{:,.0f}".format(total) }}</strong>
+    </div>
+    <div class="card tile" data-reveal style="--i:2">
+      <p>Customers who owe</p><strong>{{ ledger|selectattr("owes", "gt", 0)|list|length }}</strong>
+    </div>
+    <div class="card tile" data-reveal style="--i:3">
+      <p>All customers</p><strong>{{ ledger|length }}</strong>
+    </div>
+  </div>
+  {% endif %}
+
+  <section class="card panel" aria-label="Customers" data-reveal style="--i:4">
     {% if ledger %}
     <table>
       <thead>
@@ -15,7 +42,7 @@
       <tbody>
         {% for row in ledger %}
         <tr>
-          <td class="who">{{ row.name }}<small><a class="details" href="{{ url_for('customer', name=row.name) }}">See details<span class="sr-only"> for {{ row.name }}</span></a> · {{ row.entries }} {{ "entry" if row.entries == 1 else "entries" }}</small></td>
+          <td class="who"><div class="who-cell"><span class="avatar" aria-hidden="true">{{ row.name[:1]|upper }}</span><div>{{ row.name }}<small><a class="details" href="{{ url_for('customer', name=row.name) }}">See details<span class="sr-only"> for {{ row.name }}</span></a> · {{ row.entries }} {{ "entry" if row.entries == 1 else "entries" }}</small></div></div></td>
           <td class="num hide-sm">₹{{ "{:,.0f}".format(row.took) }}</td>
           <td class="num hide-sm">₹{{ "{:,.0f}".format(row.paid) }}</td>
           <td class="num owes {% if row.owes <= 0 %}clear{% endif %}">{% if row.owes > 0 %}₹{{ "{:,.0f}".format(row.owes) }}{% elif row.owes < 0 %}₹{{ "{:,.0f}".format(-row.owes) }} advance{% else %}Paid up{% endif %}</td>

@@ -90,6 +90,8 @@ def make_client(provider, key):
 # separate for every request thread, so one visitor's keys are never used for another's.
 # They live in memory for that one request: never written to a file, never logged.
 _request_clients = contextvars.ContextVar("vaani_request_clients", default=None)
+# Which of a provider's keys is in use right now (0 = the first). Set by first_answer().
+_key_choice = contextvars.ContextVar("vaani_key_choice", default=None)
 
 
 class CurrentClient:
@@ -101,20 +103,32 @@ class CurrentClient:
 
     def __getattr__(self, attribute):
         own = (_request_clients.get() or {}).get(self._provider)
-        if own is None:
-            if self._default is None:
-                self._default = make_client(self._provider, None)
-            own = self._default
-        return getattr(own, attribute)
+        if own:
+            index = (_key_choice.get() or {}).get(self._provider, 0)
+            return getattr(own[min(index, len(own) - 1)], attribute)
+        if self._default is None:
+            self._default = make_client(self._provider, None)
+        return getattr(self._default, attribute)
 
 
 client, sarvam, groq = CurrentClient("gemini"), CurrentClient("sarvam"), CurrentClient("groq")
 
 
+def key_count(provider):
+    # How many keys this request has for a provider (at least 1: the .env key).
+    return len((_request_clients.get() or {}).get(provider) or []) or 1
+
+
 @contextlib.contextmanager
 def using_keys(keys):
-    # keys: {"sarvam": "...", "gemini": "...", "groq": "..."}; empty ones fall back to .env.
-    clients = {provider: make_client(provider, key) for provider, key in keys.items() if key}
+    # keys: {"sarvam": "..." or ["key 1", "key 2"], ...}. Several keys for one provider are
+    # backups, tried in order. Providers without a key fall back to .env.
+    clients = {}
+    for provider, value in keys.items():
+        values = [value] if isinstance(value, str) else list(value or [])
+        made = [make_client(provider, key) for key in values if key]
+        if made:
+            clients[provider] = made
     token = _request_clients.set(clients)
     try:
         yield
@@ -148,19 +162,28 @@ def first_answer(steps, what):
     # its answer, or something empty for "answered, but heard/wrote nothing".
     # Returns (answer, provider name). If every provider failed, raises AllBusyError.
     # If they answered but found nothing, returns the last empty answer.
+    # A provider with several keys (from the Keys panel) tries each key before the next provider.
     empty = None
     for name, call in steps:
-        try:
-            answer = with_retry(call)
-        except Exception as error:
-            code = status_of(error)
-            print(f"{name} failed for {what} ({type(error).__name__}{f' {code}' if code else ''}). "
-                  "Trying the next one...")
-            continue
-        if answer and (not isinstance(answer, tuple) or answer[0]):
-            return answer, name
-        print(f"{name} returned no {what}. Trying the next one...")
-        empty = (answer, name)
+        provider, keys = name.lower(), key_count(name.lower())
+        for index in range(keys):
+            token = _key_choice.set({**(_key_choice.get() or {}), provider: index})
+            try:
+                answer = with_retry(call)
+            except Exception as error:
+                code = status_of(error)
+                which = f" with key {index + 1} of {keys}" if keys > 1 else ""
+                more = "the next key" if index + 1 < keys else "the next one"
+                print(f"{name} failed for {what}{which} ({type(error).__name__}{f' {code}' if code else ''}). "
+                      f"Trying {more}...")
+                continue
+            finally:
+                _key_choice.reset(token)
+            if answer and (not isinstance(answer, tuple) or answer[0]):
+                return answer, name
+            print(f"{name} returned no {what}. Trying the next one...")
+            empty = (answer, name)
+            break  # it answered, so another key of the same provider would hear the same
     if empty is not None:
         return empty
     raise AllBusyError(ALL_BUSY_MESSAGE)

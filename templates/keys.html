@@ -1,95 +1,305 @@
 {% extends "base.html" %}
 {% block title %}Keys · Vaani{% endblock %}
 {% block styles %}
-  .keys { padding: 26px; }
-  .keys .lead { margin: 0 0 22px; color: var(--muted); }
-  .key-row { display: grid; gap: 8px; padding: 18px 0; border-top: 1px solid var(--line); }
-  .key-row:first-child { padding-top: 0; border-top: 0; }
-  .key-row label { font-weight: 600; }
-  .key-row input {
-    width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
-    background: var(--bg); color: var(--ink); font: inherit; font-family: ui-monospace, Consolas, monospace;
+  .keys-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 26px; align-items: start; }
+  .keys { padding: 28px 30px; }
+  .keys-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 6px; }
+  .keys-head h2 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 1.45rem; }
+  .count { padding: 4px 12px; border-radius: 999px; background: var(--green-100); color: var(--green-800); font-weight: 600; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  .keys .lead { margin: 0 0 18px; color: var(--muted); }
+
+  .key-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .key-row {
+    display: grid; grid-template-columns: 150px minmax(0, 0.8fr) minmax(0, 1.4fr) auto auto; gap: 10px; align-items: center;
+    padding: 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.55); border: 1px solid var(--line);
+    animation: rise 460ms var(--ease-out) both; transition: border-color 300ms ease, box-shadow 300ms ease, opacity 250ms ease, transform 250ms ease;
   }
-  .key-row input:focus-visible { outline: 3px solid var(--marigold); outline-offset: 1px; }
-  .key-state { margin: 0; color: var(--muted); font-size: 0.95rem; }
-  .key-state code { font-size: 0.95em; }
-  .key-state.set { color: var(--brand); }
-  .key-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-top: 18px; border-top: 1px solid var(--line); }
-  .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
-  .btn.quiet:hover { background: var(--bg); }
-  .saved-note { margin: 0; color: var(--muted); }
+  .key-row:focus-within { border-color: var(--green-300); box-shadow: 0 0 0 4px rgba(156, 192, 166, 0.25); }
+  .key-row.leaving { opacity: 0; transform: translateX(16px) scale(0.98); }
+  .field { position: relative; min-width: 0; }
+  .field .sr-only + select, .field .sr-only + input { width: 100%; }
+  .key-row select, .key-row input {
+    width: 100%; min-width: 0; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--beige-50); color: var(--ink); font: inherit; font-size: 0.98rem;
+  }
+  .key-row select { appearance: none; -webkit-appearance: none; padding-right: 34px; font-weight: 600; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23675f52' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
+  .key-row input.secret { padding-right: 48px; font-family: ui-monospace, Consolas, monospace; font-size: 0.92rem; }
+  .key-row input:focus-visible, .key-row select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .reveal { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); min-width: 38px; min-height: 38px; border: 0; background: transparent; color: var(--muted); border-radius: 10px; cursor: pointer; display: grid; place-items: center; }
+  .reveal:hover { color: var(--ink); background: var(--beige-100); }
+  .reveal svg { width: 18px; height: 18px; }
+  .test { min-height: 46px; }
+  .test.testing { pointer-events: none; }
+  .test.testing svg { animation: spin 800ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .remove { min-width: 46px; min-height: 46px; padding: 0 12px; color: var(--muted); }
+  .remove.confirm { background: var(--error); color: #fff; border-color: var(--error); }
+  .key-status-line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 4px; min-height: 1.4em; font-size: 0.92rem; color: var(--muted); }
+  .key-status-line::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--beige-300); flex: none; }
+  .key-status-line.saved::before { background: var(--green-300); }
+  .key-status-line.ok { color: var(--green-700); font-weight: 600; }
+  .key-status-line.ok::before { background: var(--green-600); box-shadow: 0 0 0 4px rgba(44, 108, 70, 0.15); }
+  .key-status-line.bad { color: var(--error); font-weight: 600; }
+  .key-status-line.bad::before { background: var(--error); }
+  .key-status-line.warn { color: var(--amber); font-weight: 600; }
+  .key-status-line.warn::before { background: var(--amber); }
+  .key-status-line code { font-size: 0.92em; }
+
+  .add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 18px; }
+  .add-row .btn svg { width: 18px; height: 18px; }
+  .add-row .hint { flex-basis: auto; }
+
+  .side { display: grid; gap: 22px; }
+  .side .card { padding: 22px 24px; }
+  .side h2 { margin: 0 0 10px; font-family: var(--serif); font-weight: 500; font-size: 1.2rem; }
+  .side p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .server-list, .get-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .server-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .server-item:first-child { border-top: 0; padding-top: 0; }
+  .server-item strong { font-weight: 600; }
+  .server-item .key-status-line { grid-column: 1 / -1; padding: 0; }
+  .get-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.55); border: 1px solid var(--line); text-decoration: none; font-weight: 600; transition: background-color 200ms ease, transform 300ms var(--spring); }
+  .get-list a:hover { background: #fff; transform: translateX(3px); }
+  .get-list svg { width: 16px; height: 16px; color: var(--green-700); }
+
+  @media (max-width: 1100px) { .keys-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .keys { padding: 22px 16px; }
+    .key-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .key-row .field.secret-field { grid-column: 1 / -1; }
+    .key-row .field.name-field { grid-column: 2; grid-row: 1; }
+  }
 {% endblock %}
 {% block content %}
-  <div class="page-head">
-    <h1 id="keys-title">Keys</h1>
-    <p>Your keys stay in this browser. They are sent with each recording and never saved on the server.</p>
+  <div class="page-head" data-reveal>
+    <h1 id="keys-title">API <em>Keys</em></h1>
+    <p>Your keys stay in this browser. They go along with each recording and are never saved on the server.</p>
   </div>
-  <section class="card keys" aria-labelledby="keys-title">
 
-    <form id="keys-form" autocomplete="off">
-      {% for p in providers %}
-      <div class="key-row">
-        <label for="key-{{ p.field }}">{{ p.label }} key</label>
-        <p class="key-state" id="state-{{ p.field }}" data-in-env="{{ 'yes' if p.in_env else 'no' }}"></p>
-        <input type="password" id="key-{{ p.field }}" data-field="{{ p.field }}" spellcheck="false"
-               placeholder="Paste a new {{ p.label }} key" aria-describedby="state-{{ p.field }}">
-        <p class="key-state">No key? Get one at <a class="details" href="{{ p.url }}" target="_blank" rel="noopener">{{ p.url.split('//')[1] }}</a></p>
+  <div class="keys-grid">
+    <section class="card keys" aria-labelledby="your-keys" data-reveal style="--i:1">
+      <div class="keys-head">
+        <h2 id="your-keys">Your keys</h2>
+        <span class="count" id="count" aria-live="polite">0 of 10</span>
       </div>
-      {% endfor %}
-      <div class="key-actions">
-        <button type="submit" class="btn">Save keys</button>
-        <button type="button" class="btn quiet" id="clear-keys">Clear</button>
-        <p class="saved-note" id="saved-note" aria-live="polite"></p>
+      <p class="lead">Paste a key, then press <strong>Test</strong> to check that it works. Add more than one key for a service and Vaani tries them top to bottom, so a spare key takes over when one runs out.</p>
+      <ol class="key-list" id="key-list"></ol>
+      <div class="add-row">
+        <button type="button" class="btn" id="add">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add API key
+        </button>
+        <p class="hint" id="add-hint">Up to 10 keys.</p>
       </div>
-    </form>
-  </section>
+    </section>
+
+    <aside class="side">
+      <section class="card" aria-labelledby="server-title" data-reveal style="--i:2">
+        <h2 id="server-title">Keys on the server</h2>
+        {% set on_server = providers|selectattr("in_env")|list %}
+        {% if on_server %}
+        <p>Set in the <code>.env</code> file. Used when this browser has no key for that service.</p>
+        <ul class="server-list">
+          {% for p in on_server %}
+          <li class="server-item">
+            <strong>{{ p.label }}</strong>
+            <button type="button" class="btn quiet small" data-test-server="{{ p.field }}">Test</button>
+            <p class="key-status-line saved" data-server-status="{{ p.field }}">From <code>{{ p.env }}</code></p>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>None. The <code>.env</code> file has no keys, so add yours here.</p>
+        {% endif %}
+      </section>
+      <section class="card" aria-labelledby="get-title" data-reveal style="--i:3">
+        <h2 id="get-title">Get a key</h2>
+        <p>Each service has a free tier. Sign in, create a key, copy it here.</p>
+        <ul class="get-list">
+          {% for p in providers %}
+          <li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.label }}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+            <span class="sr-only">(opens in a new tab)</span></a></li>
+          {% endfor %}
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  <template id="row-template">
+    <li class="key-row">
+      <div class="field"><label class="sr-only">Service</label>
+        <select data-part="provider">{% for p in providers %}<option value="{{ p.field }}">{{ p.label }}</option>{% endfor %}</select></div>
+      <div class="field name-field"><label class="sr-only">Key name</label>
+        <input type="text" data-part="name" maxlength="40" placeholder="Name, e.g. Main" autocomplete="off"></div>
+      <div class="field secret-field"><label class="sr-only">API key</label>
+        <input type="password" class="secret" data-part="key" placeholder="Paste API key" autocomplete="off" spellcheck="false">
+        <button type="button" class="reveal" data-part="reveal" aria-label="Show key">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button></div>
+      <button type="button" class="btn quiet test" data-part="test">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
+        Test</button>
+      <button type="button" class="icon-btn remove" data-part="remove" aria-label="Remove this key">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+      </button>
+      <p class="key-status-line" data-part="status" aria-live="polite"></p>
+    </li>
+  </template>
 {% endblock %}
 {% block scripts %}
 <script>
   (function () {
-    var PREFIX = "vaani.key.";
-    var inputs = document.querySelectorAll("#keys-form input[data-field]");
-    function read(field) { try { return localStorage.getItem(PREFIX + field) || ""; } catch (e) { return ""; } }
-    function write(field, value) { try { value ? localStorage.setItem(PREFIX + field, value) : localStorage.removeItem(PREFIX + field); return true; } catch (e) { return false; } }
-    function mask(value) { return "••••••••" + value.slice(-4); }
+    var list = document.getElementById("key-list"), template = document.getElementById("row-template");
+    var addButton = document.getElementById("add"), count = document.getElementById("count"), addHint = document.getElementById("add-hint");
+    var rows = VaaniKeys.list();
+    var uid = 0;
 
-    function show() {
-      inputs.forEach(function (input) {
-        var field = input.getAttribute("data-field");
-        var state = document.getElementById("state-" + field);
-        var saved = read(field);
-        state.classList.toggle("set", !!saved);
-        if (saved) {
-          state.innerHTML = "Saved in this browser: <code></code>. This one is used instead of the server's.";
-          state.querySelector("code").textContent = mask(saved);
-        } else if (state.getAttribute("data-in-env") === "yes") {
-          state.textContent = "Not set here, so the server's own key (.env) is used.";
-        } else {
-          state.textContent = "Key not set.";
-        }
+    function save() {
+      VaaniKeys.save(rows);
+      window.dispatchEvent(new Event("vaani:keys"));
+      showCount();
+    }
+    function showCount() {
+      var filled = rows.filter(function (row) { return row.key; }).length;
+      count.textContent = filled + " of " + VaaniKeys.MAX;
+      addButton.disabled = rows.length >= VaaniKeys.MAX;
+      addHint.textContent = rows.length >= VaaniKeys.MAX ? "That's the most: 10 keys. Remove one to add another." : "Up to 10 keys.";
+    }
+    function mask(key) { return key.length > 10 ? key.slice(0, 4) + "…" + key.slice(-4) : "••••"; }
+    function setStatus(line, kind, text) {
+      line.className = "key-status-line" + (kind ? " " + kind : "");
+      line.innerHTML = "";
+      if (typeof text === "string") line.textContent = text; else line.appendChild(text);
+    }
+    function savedText(row) {
+      var span = document.createElement("span");
+      span.append("Saved ");
+      var code = document.createElement("code"); code.textContent = mask(row.key);
+      span.appendChild(code);
+      var place = rows.filter(function (r) { return r.provider === row.provider && r.key; });
+      if (place.length > 1) span.append(" · " + ordinal(place.indexOf(row) + 1) + " to try for " + titled(row.provider));
+      return span;
+    }
+    function titled(provider) { return provider.charAt(0).toUpperCase() + provider.slice(1); }
+    function ordinal(n) { return ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"][n - 1] || n + "th"; }
+    function refreshStatuses() {
+      Array.prototype.forEach.call(list.children, function (li) {
+        var row = li._row, line = li.querySelector('[data-part="status"]');
+        if (li._tested) return;
+        if (row.key) setStatus(line, "saved", savedText(row));
+        else setStatus(line, "", "No key yet. Paste one above.");
       });
     }
 
-    document.getElementById("keys-form").addEventListener("submit", function (event) {
-      event.preventDefault();
-      var count = 0, ok = true;
-      inputs.forEach(function (input) {
-        var value = input.value.trim();
-        if (value) { ok = write(input.getAttribute("data-field"), value) && ok; count++; }
-        input.value = "";  // don't leave the full key on screen
+    // Ask the server to try the key once with that service. The key is not saved or logged there.
+    function test(provider, key, button, line) {
+      button.classList.add("testing"); button.disabled = true;
+      setStatus(line, "", "Checking with " + titled(provider) + "…");
+      var data = new FormData();
+      data.append("provider", provider);
+      data.append("key", key || "");
+      return fetch("/check-key", { method: "POST", body: data })
+        .then(function (response) { return response.json(); })
+        .then(function (reply) {
+          var kind = reply.state === "ok" ? "ok" : reply.state === "limit" ? "warn" : "bad";
+          setStatus(line, kind, (reply.state === "ok" ? "✓ " : "") + reply.message);
+        })
+        .catch(function () { setStatus(line, "bad", "Couldn't reach Vaani's server. Is it running?"); })
+        .then(function () { button.classList.remove("testing"); button.disabled = false; });
+    }
+
+    function build(row) {
+      var li = template.content.firstElementChild.cloneNode(true);
+      var part = function (name) { return li.querySelector('[data-part="' + name + '"]'); };
+      var id = "k" + (++uid);
+      li._row = row;
+      ["provider", "name", "key"].forEach(function (name) {
+        var input = part(name); input.id = id + name;
+        input.previousElementSibling.setAttribute("for", input.id);
       });
-      document.getElementById("saved-note").textContent = !ok ? "This browser blocked saving (private window?)."
-        : count ? "Saved." : "Paste a key first.";
-      show();
-    });
+      part("provider").value = row.provider;
+      part("name").value = row.name || "";
+      var keyInput = part("key"), line = part("status");
+      keyInput.placeholder = row.key ? "Saved " + mask(row.key) + " · paste to replace" : "Paste API key";
 
-    document.getElementById("clear-keys").addEventListener("click", function () {
-      inputs.forEach(function (input) { write(input.getAttribute("data-field"), ""); input.value = ""; });
-      document.getElementById("saved-note").textContent = "Keys removed from this browser.";
-      show();
-    });
+      part("provider").addEventListener("change", function () { row.provider = this.value; li._tested = false; save(); refreshStatuses(); });
+      part("name").addEventListener("input", function () { row.name = this.value.trim(); save(); });
+      function takeKey() {
+        var value = keyInput.value.trim();
+        if (!value) return;
+        row.key = value;
+        keyInput.value = "";
+        keyInput.type = "password";
+        keyInput.placeholder = "Saved " + mask(value) + " · paste to replace";
+        li._tested = false;
+        save(); refreshStatuses();
+      }
+      keyInput.addEventListener("paste", function () { setTimeout(takeKey, 0); });
+      keyInput.addEventListener("change", takeKey);
+      keyInput.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); takeKey(); } });
+      part("reveal").addEventListener("click", function () {
+        var show = keyInput.type === "password";
+        keyInput.type = show ? "text" : "password";
+        this.setAttribute("aria-label", show ? "Hide key" : "Show key");
+      });
+      part("test").addEventListener("click", function () {
+        takeKey();
+        if (!row.key) { setStatus(line, "warn", "Paste a key first, then test it."); keyInput.focus(); return; }
+        li._tested = true;
+        test(row.provider, row.key, this, line);
+      });
+      var removeButton = part("remove"), confirmTimer = null;
+      removeButton.addEventListener("click", function () {
+        if (!removeButton.classList.contains("confirm") && row.key) {
+          removeButton.classList.add("confirm");
+          removeButton.setAttribute("aria-label", "Press again to remove this key");
+          setStatus(line, "bad", "Press the red button again to remove this key.");
+          confirmTimer = setTimeout(function () {
+            removeButton.classList.remove("confirm"); removeButton.setAttribute("aria-label", "Remove this key");
+            li._tested = false; refreshStatuses();
+          }, 3500);
+          return;
+        }
+        clearTimeout(confirmTimer);
+        rows.splice(rows.indexOf(row), 1);
+        save();
+        li.classList.add("leaving");
+        setTimeout(function () { li.remove(); refreshStatuses(); if (!rows.length) addRow(); }, 240);
+        addButton.focus();
+      });
+      return li;
+    }
 
-    show();
+    function addRow(focus) {
+      if (rows.length >= VaaniKeys.MAX) return;
+      // A new row suggests the first service that has no key yet.
+      var have = rows.map(function (row) { return row.provider; });
+      var provider = VaaniKeys.SERVICES.filter(function (s) { return have.indexOf(s) < 0; })[0] || "groq";
+      var row = { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), provider: provider, name: "", key: "" };
+      rows.push(row);
+      save();
+      var li = build(row);
+      list.appendChild(li);
+      refreshStatuses();
+      if (focus) li.querySelector('[data-part="key"]').focus();
+    }
+
+    rows.forEach(function (row) { list.appendChild(build(row)); });
+    if (!rows.length) addRow();
+    refreshStatuses();
+    showCount();
+    addButton.addEventListener("click", function () { addRow(true); });
+
+    // Keys from the server's .env: test without sending any key from here.
+    Array.prototype.forEach.call(document.querySelectorAll("[data-test-server]"), function (button) {
+      var provider = button.getAttribute("data-test-server");
+      button.addEventListener("click", function () {
+        test(provider, "", button, document.querySelector('[data-server-status="' + provider + '"]'));
+      });
+    });
   })();
 </script>
 {% endblock %}
