@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# personal data: stays on this computer, never published
+last_recording.wav
+transcripts.txt
+udhaar.json
+accuracy_results.csv

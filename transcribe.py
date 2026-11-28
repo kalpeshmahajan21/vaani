@@ -1,0 +1,440 @@
+import csv
+import io
+import json
+import os
+import sys
+import tempfile
+import time
+import wave
+from datetime import datetime
+from difflib import SequenceMatcher
+
+import numpy as np
+import openai
+import sounddevice as sd
+from dotenv import load_dotenv
+from google import genai
+from google.genai import errors, types
+from openai import OpenAI
+from pydantic import BaseModel
+from sarvamai import SarvamAI
+
+SECONDS = 15
+SAMPLE_RATE = 16000
+MODEL = "gemini-3.5-flash-lite"
+SARVAM_MODEL = "saaras:v4"  # v4 is the only Sarvam model that accepts the names list
+SARVAM_MODE = "codemix"  # English words in English letters, Hindi/Marathi in Devanagari
+GROQ_MODEL = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile is no longer offered on this Groq key
+LANGUAGE_NAMES = {
+    "hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English", "te-IN": "Telugu",
+    "ta-IN": "Tamil", "kn-IN": "Kannada", "ml-IN": "Malayalam", "gu-IN": "Gujarati",
+    "bn-IN": "Bengali", "pa-IN": "Punjabi", "ur-IN": "Urdu",
+}
+NAMES_HINT = "Raj Shamani, Samarth, Shivam, Samiksha"  # names/terms that may come up; "" turns it off
+TRIES = 3
+WAIT_SECONDS = 5
+ROUNDS = 5
+SILENCE_PEAK = 300  # loudest sample below this (out of 32767) counts as silence; no API calls are made
+FOLDER = os.path.dirname(os.path.abspath(__file__))  # files are always saved next to this script
+RESULTS_FILE = os.path.join(FOLDER, "accuracy_results.csv")
+TRANSCRIPTS_FILE = os.path.join(FOLDER, "transcripts.txt")
+LAST_RECORDING = os.path.join(FOLDER, "last_recording.wav")  # overwritten on every run
+MARKS = {"c": "correct", "p": "partly", "w": "wrong"}
+NAME_CLOSENESS = 0.8  # how alike (0 to 1) a heard word must sound to a list name to be replaced
+DEVANAGARI_SOUNDS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "chh", "ज": "j",
+    "झ": "jh", "ञ": "n", "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t",
+    "थ": "th", "द": "d", "ध": "dh", "न": "n", "प": "p", "फ": "ph", "ब": "b", "भ": "bh",
+    "म": "m", "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v", "श": "sh", "ष": "sh",
+    "स": "s", "ह": "h",
+    # letters with a dot (nukta), when stored as one character
+    "क़": "k", "ख़": "kh", "ग़": "g", "ज़": "z",  # क़ ख़ ग़ ज़
+    "ड़": "d", "ढ़": "dh", "फ़": "f", "य़": "y",  # ड़ ढ़ फ़ य़
+}
+LIMIT_MESSAGE = ("\nGemini's free daily limit for this model is used up. "
+                 "Try again tomorrow, or change MODEL at the top of this file.")
+
+
+class Transcript(BaseModel):
+    text: str
+    languages: list[str]
+
+
+sys.stdout.reconfigure(encoding="utf-8")
+load_dotenv(os.path.join(FOLDER, ".env"))
+client = genai.Client(
+    http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1))
+)
+sarvam = SarvamAI(api_subscription_key=os.getenv("SARVAM_API_KEY", "").strip())
+groq = OpenAI(api_key=os.getenv("GROQ_API_KEY", "").strip(),
+              base_url="https://api.groq.com/openai/v1")
+
+
+def ask_gemini(contents, config=None):
+    for attempt in range(1, TRIES + 1):
+        try:
+            return client.models.generate_content(model=MODEL, contents=contents, config=config).text
+        except errors.ServerError as error:
+            if error.code != 503 or attempt == TRIES:
+                raise
+            print(f"Gemini is busy (try {attempt} of {TRIES}). Waiting {WAIT_SECONDS} seconds...")
+            time.sleep(WAIT_SECONDS)
+
+
+def record_wav():
+    print(f"Recording for {SECONDS} seconds... speak now.")
+    audio = sd.rec(SECONDS * SAMPLE_RATE, samplerate=SAMPLE_RATE, channels=1, dtype="int16")
+    sd.wait()
+    print("Done recording. Transcribing...")
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SAMPLE_RATE)
+        wav.writeframes(audio.tobytes())
+    return buffer.getvalue()
+
+
+def transcribe(wav_bytes, hint=""):
+    prompt = (
+        "Transcribe this audio exactly. "
+        "The speaker may mix Marathi, Hindi, English or other Indian languages, "
+        "even inside one sentence. Write each word as it was spoken, in its own script: "
+        "Marathi and Hindi words in Devanagari, English words in English letters, "
+        "and any other language in its own native script. "
+        "Do not translate, romanize or transliterate. "
+        "Listen carefully to long and short vowels, because they change the word: "
+        "for example कारण (long 'aa', means 'because') and करण (short 'a', a person's name). "
+        "In 'text', put only the spoken words, or an empty string if nothing was said. "
+        "In 'languages', list every language that was spoken, the main one first."
+    )
+    if hint:
+        prompt += (
+            f" The following names or terms may appear in the audio: {hint}. "
+            "Use one of these spellings only when the spoken word sounds the same as it, "
+            "with the same syllables, and was just unclear or hard to hear. "
+            "If the speaker said a different name or word that only sounds similar, "
+            "such as one with a different ending or an extra or missing syllable, "
+            "write what was actually said. Never change a word just to match this list."
+        )
+    reply = ask_gemini(
+        [
+            prompt,
+            types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"),
+        ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=Transcript,
+        ),
+    )
+    if not reply:  # Gemini sometimes sends back nothing at all
+        return "", []
+    result = json.loads(reply)
+    return result["text"].strip(), result["languages"]
+
+
+def is_silent(wav_bytes):
+    with wave.open(io.BytesIO(wav_bytes)) as wav:
+        samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype=np.int16)
+    return samples.size == 0 or int(np.abs(samples.astype(np.int32)).max()) < SILENCE_PEAK
+
+
+def sound_skeleton(word):
+    # Turn a word into its consonant sounds, the same for Devanagari and English letters:
+    # "समर्थ" and "Samarth" both become "smrth"; "शिवम" becomes "shvm", "Shivani" becomes "shvn".
+    skeleton = ""
+    for char in word.lower():
+        if char in DEVANAGARI_SOUNDS:
+            skeleton += DEVANAGARI_SOUNDS[char]
+        elif char.isascii() and char.isalpha() and char not in "aeiouy":
+            skeleton += "v" if char == "w" else char
+    return skeleton
+
+
+def check_names(plain, hinted, heard_is_right):
+    # Keep the hinted text, but where the hint put a list name and the plain
+    # transcription heard a clearly different word, ask heard_is_right(heard, changed)
+    # which one was really spoken. Either transcription can be the wrong one.
+    # Each word of each name counts, so "Raj Shamani" gives "rj" and "shmn".
+    names = {sound_skeleton(word) for word in NAMES_HINT.replace(",", " ").split()}
+    names = {name for name in names if len(name) >= 2}  # too-short sounds would match almost any word
+    plain_words, hinted_words = plain.split(), hinted.split()
+    matcher = SequenceMatcher(None, [sound_skeleton(w) for w in plain_words],
+                              [sound_skeleton(w) for w in hinted_words])
+    result, undone = [], []
+    for step, p1, p2, h1, h2 in matcher.get_opcodes():
+        heard, changed = plain_words[p1:p2], hinted_words[h1:h2]
+        changed_sounds = sound_skeleton("".join(changed))  # joined, so two-word names count too
+        has_name = any(name in changed_sounds for name in names)
+        if step == "replace" and has_name:
+            closeness = SequenceMatcher(None, sound_skeleton("".join(heard)),
+                                        sound_skeleton("".join(changed))).ratio()
+            if closeness < NAME_CLOSENESS and heard_is_right(" ".join(heard), " ".join(changed)):
+                result += heard
+                undone.append(f"{' '.join(changed)} -> {' '.join(heard)}")
+                continue
+        result += changed
+    return " ".join(result), undone
+
+
+class WordChoice(BaseModel):
+    spoken: str
+
+
+def listen_again(wav_bytes, sentence):
+    # Returns a function that plays the audio to Gemini once more and asks which of two
+    # words was actually said. Used only when the two transcriptions disagree on a name.
+    def heard_is_right(heard, changed):
+        heard, changed = bare(heard), bare(changed)
+        try:
+            reply = ask_gemini(
+                [
+                    f"Here is a transcript of this audio: {sentence}\n"
+                    f"Two transcriptions disagree about one word. It was either \"{heard}\" "
+                    f"or \"{changed}\". Listen carefully to that part of the audio and decide "
+                    "which one the speaker actually said, from the sound alone. "
+                    "In 'spoken', reply with exactly one of the two, spelled as given.",
+                    types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"),
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json", response_schema=WordChoice,
+                ),
+            )
+            spoken = bare(json.loads(reply)["spoken"]) if reply else ""
+        except errors.APIError as error:
+            print(f"Names check: couldn't listen again ({error.code}), keeping what was heard.")
+            return True
+        print(f"Names check: listened again, '{heard}' or '{changed}'? Gemini says '{spoken}'")
+        return spoken.lower() != changed.lower()  # if the answer is unclear, keep what was heard
+    return heard_is_right
+
+
+def bare(text):
+    # The word without surrounding punctuation, so "Samarth," and "Samarth" count as the same.
+    return text.strip().strip(".,!?;:'\"।()-").strip()
+
+
+def transcribe_sarvam(wav_path):
+    # Sarvam speech-to-text. Returns the raw transcript and the language it detected.
+    keyterms = [name.strip() for name in NAMES_HINT.split(",") if name.strip()] or None
+    if SARVAM_MODEL != "saaras:v4":
+        keyterms = None  # Sarvam only accepts a names list on saaras:v4
+    with open(wav_path, "rb") as audio:
+        response = sarvam.speech_to_text.transcribe(
+            file=audio, model=SARVAM_MODEL, mode=SARVAM_MODE, keyterms=keyterms
+        )
+    language = LANGUAGE_NAMES.get(response.language_code, response.language_code or "unknown")
+    return (response.transcript or "").strip(), [language]
+
+
+def transcribe_gemini(wav_bytes):
+    # The earlier Gemini audio method, now the backup. Uses the names check when NAMES_HINT is set.
+    original, languages = transcribe(wav_bytes, NAMES_HINT)
+    if NAMES_HINT and original:
+        plain, _ = transcribe(wav_bytes)
+        original, undone = check_names(plain, original, listen_again(wav_bytes, original))
+        for change in undone:
+            print(f"Names check: kept what was heard, not the list name ({change})")
+    return original, languages
+
+
+def get_transcript(wav_bytes):
+    # Try Sarvam first; if it fails or hears nothing, use Gemini.
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as file:
+        file.write(wav_bytes)
+    try:
+        original, languages = transcribe_sarvam(file.name)
+        if original:
+            return original, languages, "Sarvam"
+        print("Sarvam returned no text. Trying Gemini instead...")
+    except Exception as error:
+        print(f"Sarvam failed ({type(error).__name__}: {str(error)[:100]}). Trying Gemini instead...")
+    finally:
+        os.remove(file.name)
+    original, languages = transcribe_gemini(wav_bytes)
+    return original, languages, "Gemini"
+
+
+def to_simple_english(text):
+    # Gemini first; if Gemini is busy (or its daily limit is used up), try once with Groq.
+    prompt = english_prompt(text)
+    try:
+        return gemini_english(prompt), "Gemini"
+    except (errors.ServerError, errors.ClientError) as error:
+        if isinstance(error, errors.ClientError) and error.code != 429:
+            raise
+        reason = "daily limit used up" if error.code == 429 else "busy"
+        print(f"Gemini is {reason} ({error.code}). Trying Groq instead...")
+    return groq_english(prompt), "Groq"
+
+
+def gemini_english(prompt):
+    english = (client.models.generate_content(model=MODEL, contents=prompt).text or "").strip()
+    if not english:  # an empty answer is treated like "busy", so Groq gets a turn
+        raise errors.ServerError(503, {"error": {"code": 503, "message": "empty reply",
+                                                  "status": "UNAVAILABLE"}})
+    return english
+
+
+def groq_english(prompt):
+    reply = groq.chat.completions.create(
+        model=GROQ_MODEL, messages=[{"role": "user", "content": prompt}]
+    )
+    return (reply.choices[0].message.content or "").strip()
+
+
+def english_prompt(text):
+    return (
+        "Translate the text below into simple, natural English. "
+        "Translate everything that was said, in the same order. "
+        "Do not summarize or leave out any meaning. "
+        "But spoken words often repeat by accident: stutters, false starts and fillers "
+        "(like 'that that', 'uh', 'you will uh you will listen'). Write those only once, "
+        "the way a fluent speaker would say it. Keep doubled words that carry meaning, "
+        "such as कधी कधी (sometimes), हळू हळू (slowly) or जवळ जवळ (almost). "
+        "Do not answer or reply to it; only translate it. "
+        "The text may mix Marathi, Hindi, English and other languages, and Marathi or Hindi "
+        "may be written in English letters (for example 'tu kuthe jatos' or 'kya kar rahe ho'). "
+        "Translate those parts too. "
+        "If a word looks misspelled or misheard, use the meaning that fits the sentence. "
+        "Some words differ only by vowel length: कारण / 'kaaran' means 'because', "
+        "while करण / 'Karan' is a person's name. If it is written in English letters as 'karan', "
+        "decide from the sentence: if it joins two parts of a sentence, it means 'because'. "
+        "Only names of people and places stay as they are; no Hindi or Marathi words "
+        "may be left in the English. "
+        "If it is already English, just fix the grammar. "
+        "Reply with only the translation.\n\n" + text
+    )
+
+
+def run_once():
+    # Returns (original, languages, english, providers), or None if nothing was heard.
+    wav_bytes = record_wav()
+    with open(LAST_RECORDING, "wb") as file:  # kept so a bad result can be replayed and checked
+        file.write(wav_bytes)
+    if is_silent(wav_bytes):
+        print("I didn't hear anything, please try again")
+        return None
+    original, languages, heard_by = get_transcript(wav_bytes)
+    if not original:
+        print("I didn't hear anything, please try again")
+        return None
+    english, english_by = to_simple_english(original)
+    providers = f"transcript by {heard_by}, English by {english_by}"
+    print(f"\nProviders: {providers}")
+    print("\nLanguages:")
+    print(", ".join(languages))
+    print("\nOriginal:")
+    print(original)
+    print("\nSimple English:")
+    print(english)
+    return original, languages, english, providers
+
+
+def ask_mark():
+    while True:
+        answer = input("\nMark it: c = correct, p = partly, w = wrong: ").strip().lower()
+        if answer in MARKS:
+            return MARKS[answer]
+        print("Please type c, p or w.")
+
+
+def save_results(rows):
+    new_file = not os.path.exists(RESULTS_FILE)
+    with open(RESULTS_FILE, "a", newline="", encoding="utf-8-sig") as file:
+        writer = csv.writer(file)
+        if new_file:
+            writer.writerow(["time", "round", "original", "english", "mark"])
+        writer.writerows(rows)
+
+
+def save_transcript(original, languages, english, providers):
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with open(TRANSCRIPTS_FILE, "a", encoding="utf-8") as file:
+        file.write(f"--- {now} ---\n")
+        file.write(f"Providers: {providers}\n")
+        file.write(f"Languages: {', '.join(languages)}\n\n")
+        file.write(f"Original:\n{original}\n\n")
+        file.write(f"Simple English:\n{english}\n\n")
+    print(f"\nSaved to {TRANSCRIPTS_FILE}")
+
+
+def accuracy_test():
+    started = datetime.now().strftime("%Y-%m-%d %H:%M")
+    rows = []
+    round_number = 1
+    try:
+        while round_number <= ROUNDS:
+            input(f"\nRound {round_number} of {ROUNDS}. Press Enter, then read your sentence.")
+            try:
+                result = run_once()
+            except PROVIDER_ERRORS as error:
+                message = explain_failure(error)
+                if message is None:
+                    raise
+                print(message)
+                if message == LIMIT_MESSAGE:
+                    break
+                print("This round doesn't count; let's redo it.")
+                continue
+            if result is None:
+                print("This round doesn't count; let's redo it.")
+                continue
+            original, _, english, _ = result
+            rows.append([started, round_number, original, english, ask_mark()])
+            round_number += 1
+    except KeyboardInterrupt:
+        print("\nStopped. Saving the rounds you finished.")
+
+    if not rows:
+        return
+    save_results(rows)
+    marks = [row[4] for row in rows]
+    print(f"\nScore: {marks.count('correct')} of {len(rows)} correct "
+          f"({marks.count('partly')} partly, {marks.count('wrong')} wrong).")
+    print(f"Saved to {RESULTS_FILE}")
+
+
+PROVIDER_ERRORS = (errors.APIError, openai.APIError, sd.PortAudioError)
+
+
+def explain_failure(error):
+    # A plain-English message for the failures we expect, or None for real bugs.
+    if isinstance(error, errors.ClientError) and error.code == 429:
+        return LIMIT_MESSAGE
+    if isinstance(error, errors.ServerError):
+        return "\nGemini's server is busy right now and the backup couldn't help. Try again in a minute."
+    if isinstance(error, openai.APIError):
+        return (f"\nGemini was busy and the Groq backup failed too ({type(error).__name__}). "
+                "Try again in a minute.")
+    if isinstance(error, sd.PortAudioError):
+        return f"\nCouldn't use the microphone ({error}). Check it is plugged in and allowed."
+    return None
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "test":
+        accuracy_test()
+        return
+    print("\n=== Vaani ===")
+    print("Speak naturally in Hindi, Marathi or English. Mixing languages is fine.")
+    print(f"You will have {SECONDS} seconds. Recording starts when you press Enter.")
+    try:
+        input("\nPress Enter when you're ready to speak...")
+        result = run_once()
+    except KeyboardInterrupt:
+        print("\nCancelled.")
+        return
+    except PROVIDER_ERRORS as error:
+        message = explain_failure(error)
+        if message is None:
+            raise
+        print(message)
+        return
+    if result is not None:
+        save_transcript(*result)
+
+
+if __name__ == "__main__":
+    main()
