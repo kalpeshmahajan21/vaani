@@ -107,7 +107,7 @@ Keep that window open, then:
 
 Hold the keys for the whole time you speak. If you let go in under 1 second, Vaani prints `Hold the key while you speak (you held it 0.4s).` and does nothing else.
 
-When you press the keys, a soft chime plays (`sounds/hotkey-start.wav`) and green waves, shaped like the Vaani logo, appear just above the taskbar. They move with your voice and lie flat when you are quiet. A small pill above them says what is happening: "Listening…", then "Writing English…" after you let go, then the result. The waves never take the keyboard focus, and clicks pass through them. A recording can be up to 30 seconds.
+When you press the keys, a soft chime plays (`sounds/hotkey-start.wav`) and the Vaani logo's wave, a dark-green ribbon, appears just above the taskbar. It moves with your voice and lies flat when you are quiet. A small pill above them says what is happening: "Listening…", then "Writing English…" after you let go, then the result. The waves never take the keyboard focus, and clicks pass through them. A recording can be up to 30 seconds.
 
 To see the waves without recording anything: `python hotkey.py --demo` (11 seconds; nothing is recorded, sent or pasted).
 It uses the same fallback chain and the same customer-name hint as the web page.

@@ -1,7 +1,7 @@
 """The hotkey's on-screen waves: a see-through strip just above the Windows taskbar.
 
-While you hold the hotkey, Vaani's waves (the rounded lobes from the logo) rise and fall with
-your voice; when you are quiet they settle into a thin glowing line. A small pill above them
+While you hold the hotkey, the Vaani logo's wave (one dark-green ribbon) rises and falls with
+your voice; when you are quiet it settles into a thin line. A small pill above them
 says what is happening: Listening, Writing English, Pasted.
 
 Drawn with numpy and Windows' own layered windows (per-pixel transparency), so nothing extra
@@ -83,15 +83,24 @@ def dpi_aware():
             pass
 
 
-# Colours from the Vaani logo: deep green and beige, with lighter greens for the layers.
+# Colours from the Vaani logo, all dark greens, with the logo's beige for fine edges.
 INK = np.array([0.043, 0.200, 0.125], np.float32)       # #0b3320, the logo square
+FOREST = np.array([0.071, 0.306, 0.192], np.float32)    # #124e31, a step lighter
+PINE = np.array([0.090, 0.271, 0.180], np.float32)      # #17452e, the back ribbon
 CREAM = np.array([0.965, 0.902, 0.800], np.float32)     # #f6e6cc, the logo wave
-LAYERS = [  # back to front: colour, height, opacity, lobe offset, speed
-    (np.array([0.118, 0.478, 0.298], np.float32), 1.00, 0.62, 0.00, 1.00),  # emerald
-    (np.array([0.282, 0.788, 0.541], np.float32), 0.78, 0.58, 0.50, 1.35),  # mint
-    (np.array([0.561, 0.827, 0.690], np.float32), 0.58, 0.55, 0.25, 0.80),  # sage
-    (np.array([0.984, 0.933, 0.839], np.float32), 0.34, 0.92, 0.75, 1.10),  # cream core
-]
+
+# The logo's wave outline, measured from static/favicon.svg: one ribbon, mirrored top and bottom,
+# a tall bump in the middle, a medium bump each side, a small bump near each end.
+BUMPS_AT = np.array([-0.88, -0.5, 0.0, 0.5, 0.88], np.float32)   # -1 is the left end, +1 the right
+BUMPS_HEIGHT = np.array([0.36, 0.47, 0.85, 0.47, 0.36], np.float32)
+BUMPS_WIDTH = np.array([0.10, 0.12, 0.18, 0.12, 0.10], np.float32)
+BUMPS_BASE = 0.16
+
+
+def logo_wave(u, bounce):
+    # Half-thickness of the logo ribbon at positions u (-1..1); `bounce` scales each of the five bumps.
+    bumps = (BUMPS_HEIGHT * bounce)[:, None] * np.exp(-((u[None, :] - BUMPS_AT[:, None]) / BUMPS_WIDTH[:, None]) ** 2)
+    return np.sqrt(np.clip(1.0 - u * u, 0.0, 1.0)) * (bumps.sum(axis=0) + BUMPS_BASE)
 
 
 def smoothstep(edge0, edge1, x):
@@ -237,65 +246,60 @@ class Overlay:
             canvas *= self.opacity
         return canvas
 
-    def _wave_field(self, x, t, level, layer, s, gap, centre_x):
-        # The logo's wave: a row of rounded lobes, tallest in the middle, each one breathing.
-        # Like the logo: a few big rounded lobes, the middle one tallest, smaller towards the ends.
-        colour, height_scale, _, offset, speed = layer
-        drift = (t * 40 * s) % gap if self.mode == "think" else 0.0  # thinking: the lobes travel
-        count = int(x.size / gap / 2) + 2
-        k = np.arange(-count, count + 1, dtype=np.float32)
-        centres = np.float32(centre_x) + (k + offset - 0.5) * gap + drift
-        envelope = np.exp(-((centres - centre_x) / (x.size * 0.17)) ** 2)
-        bounce = 0.5 + 0.5 * np.sin(t * 3.4 * speed + k * 2.3 + offset * 9.0)
-        heights = envelope * bounce * height_scale * level * 68 * s
-        lobes = np.exp(-((x[None, :] - centres[:, None]) / (gap * 0.36)) ** 2)
-        return (heights[:, None] * lobes).sum(axis=0)
+    def _bounce(self, t, phase):
+        # How much each of the five bumps is lifted right now. Speaking: each bump breathes on its
+        # own beat, so the ribbon moves but keeps the logo's outline. Thinking: a slow ripple
+        # travels from the middle outwards.
+        k = np.arange(5, dtype=np.float32)
+        if self.mode == "think":
+            return 0.72 + 0.28 * np.sin(t * 4.2 - np.abs(BUMPS_AT) * 5.0 + phase)
+        return 0.66 + 0.34 * np.sin(t * (5.1 + k * 0.9) + k * 2.1 + phase)
 
     def _draw_waves(self, canvas, t, level, s):
         width, height = self.size
-        centre_y = height - 62 * s
-        gap = 96 * s
+        centre_y = height - 64 * s
         x = np.arange(width, dtype=np.float32) + 0.5
-        u = x / width
-        fade = smoothstep(0.0, 0.2, u) * smoothstep(0.0, 0.2, 1.0 - u)  # the line melts away at both ends
-        fields = [self._wave_field(x, t, level, layer, s, gap, width / 2) for layer in LAYERS]
-        tallest = np.maximum.reduce(fields)
-        glow = 14 * s
-        # Only draw where something is: a thin full-width band for the resting line, and a tall
-        # box just around the lobes. Keeps each frame to a few milliseconds.
-        moving = np.nonzero(tallest > 0.6 * s)[0]
+        u = (x - width / 2) / (width * 0.40)    # the ribbon covers the middle 80 % of the strip
+        edge = x / width
+        fade = smoothstep(0.0, 0.18, edge) * smoothstep(0.0, 0.18, 1.0 - edge)  # the line melts away at both ends
+        rest = 1.3 * s                           # half-thickness of the quiet line
+        tall = 54 * s * level                    # how far the middle bump reaches
+        back = rest * 0.9 + tall * 1.07 * logo_wave(u, self._bounce(t, 1.7))
+        front = rest + tall * logo_wave(u, self._bounce(t, 0.0))
+        reach = np.maximum(back, front)
+        glow = 10 * s
+        # Only draw where something is: the tall box around the ribbon, thin bands for the line.
+        moving = np.nonzero(reach > 2 * s)[0]
         boxes = []
         if moving.size:
             left, right = max(0, int(moving[0] - glow)), min(width, int(moving[-1] + glow) + 1)
-            boxes.append((left, right, float(tallest.max()) + glow))
+            boxes.append((left, right, float(reach.max()) + glow))
             if left > 0:
-                boxes.append((0, left, 2 * s + glow))
+                boxes.append((0, left, rest + glow))
             if right < width:
-                boxes.append((right, width, 2 * s + glow))
+                boxes.append((right, width, rest + glow))
         else:
-            boxes.append((0, width, 2 * s + glow))
-        for left, right, reach in boxes:
-            top, bottom = max(0, int(centre_y - reach)), min(height, int(centre_y + reach) + 1)
+            boxes.append((0, width, rest + glow))
+        for left, right, box_reach in boxes:
+            top, bottom = max(0, int(centre_y - box_reach)), min(height, int(centre_y + box_reach) + 1)
             self._draw_wave_box(canvas[:, top:bottom, left:right], top, centre_y, s,
-                                [f[left:right] for f in fields], tallest[left:right], fade[left:right], level)
+                                back[left:right], front[left:right], fade[left:right])
 
-    def _draw_wave_box(self, box, top, centre_y, s, fields, tallest, fade, level):
+    def _draw_wave_box(self, box, top, centre_y, s, back, front, fade):
         dy = np.abs(np.arange(top, top + box.shape[1], dtype=np.float32)[:, None] + 0.5 - np.float32(centre_y))
-        outside = np.maximum(dy - (tallest + 1.2 * s)[None, :], 0.0)
-        # A faint dark-green shadow (shows on light windows) and a mint glow (shows on dark ones).
-        over(box, INK, (0.16 * min(1.0, 0.3 + level * 2)) * np.exp(-(outside / (7 * s)) ** 2) * fade[None, :])
-        over(box, LAYERS[1][0], 0.30 * np.exp(-(outside / (4 * s)) ** 2) * fade[None, :])
-        last = len(LAYERS) - 1
-        for index, (field, layer) in enumerate(zip(fields, LAYERS)):
-            colour, _, opacity, _, _ = layer
-            thickness = field + (1.15 * s if index == last else 0.0)  # the cream core is the resting line
-            if index != last and float(thickness.max()) < 0.3:
-                continue
-            alpha = np.clip(thickness[None, :] - dy + 0.5, 0.0, 1.0)
-            alpha *= (opacity * fade)[None, :]
-            if index == last:  # brighter towards the middle line, like a lit core
-                alpha *= 0.6 + 0.4 * np.clip(1.0 - dy / (thickness[None, :] + 1.0), 0.0, 1.0)
-            over(box, colour, alpha)
+        fade = fade[None, :]
+        # A soft dark shadow lifts the ribbon off light windows.
+        outside = np.maximum(dy - front[None, :], 0.0)
+        over(box, INK, 0.22 * np.exp(-(outside / (7 * s)) ** 2) * (outside > 0) * fade)
+        # The back ribbon: the same logo shape, a little taller and out of step, softer green.
+        over(box, PINE, np.clip(back[None, :] - dy + 0.5, 0.0, 1.0) * 0.85 * fade)
+        # The front ribbon: the logo's deep green, a touch lighter along the middle.
+        inside = np.clip(front[None, :] - dy + 0.5, 0.0, 1.0)
+        middle = np.clip(1.0 - dy / (front[None, :] + 0.5), 0.0, 1.0) ** 2
+        over(box, INK, inside * 0.97 * fade)
+        over(box, FOREST, inside * middle * 0.65 * fade)
+        # A fine beige edge, like the hairline on the pill, so it still reads on dark windows.
+        over(box, CREAM, np.clip(1.0 - np.abs(dy - front[None, :] + 0.4), 0.0, 1.0) * 0.5 * fade)
 
     def _text_mask(self, text, pixels):
         # Windows draws the words (smooth, grey-scale edges); we use them as a stencil.
@@ -355,11 +359,8 @@ class Overlay:
         gx0 = cx - pill_w / 2 + pad
         gx = np.arange(int(gx0), int(gx0 + glyph_w) + 1, dtype=np.float32) + 0.5
         lift = 0.45 + 0.55 * min(1.0, self.shown_level * 1.6) if self.mode in ("listen", "think") else 0.55
-        k = np.arange(5, dtype=np.float32)
-        centres = gx0 + glyph_w * (0.1 + 0.2 * k)
-        heights = np.array([0.32, 0.6, 1.0, 0.6, 0.32], np.float32) * 9 * s * lift
-        heights *= 0.8 + 0.2 * np.sin(t * 6 + k * 1.3) if self.mode in ("listen", "think") else 1.0
-        field = (heights[:, None] * np.exp(-((gx[None, :] - centres[:, None]) / (glyph_w * 0.085)) ** 2)).sum(0) + 1.4 * s
+        bounce = self._bounce(t, 0.6) if self.mode in ("listen", "think") else np.ones(5, np.float32)
+        field = logo_wave((gx - gx0) / glyph_w * 2 - 1, bounce) * 13 * s * lift + 0.9 * s
         gy = np.abs(np.arange(y0, y1, dtype=np.float32)[:, None] + 0.5 - cy)
         glyph = np.clip(field[None, :] - gy + 0.5, 0, 1)
         gx_start = int(gx0) - x0
