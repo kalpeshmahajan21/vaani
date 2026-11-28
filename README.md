@@ -103,13 +103,13 @@ Checks when something doesn't work:
 - `python hotkey.py --log-keys` prints every key press and release in the window, only on screen and never saved. Use it to see whether your key combination reaches Vaani at all.
 
 Keep that window open, then:
-- **Hold Ctrl+Alt+Space**, speak, let go: the clean English is pasted where you are typing, and is also on the clipboard.
+- **Hold Ctrl+Alt+Space** (or the key Vaani shows at start, usually **Ctrl+Alt+T**), speak, let go: the clean English is pasted where you are typing, and is also on the clipboard.
 - **Hold Ctrl+Alt+U**, speak an udhaar entry, let go: it is saved in `udhaar.json` and a note shows "Saved: name, amount".
 
 A beep and a small note in the corner show when recording starts and stops. Up to 30 seconds per recording.
 It uses the same fallback chain and the same customer-name hint as the web page.
 
-If another program already uses Ctrl+Alt+Space, Vaani says so when it starts and uses **Ctrl+Shift+Space** instead, then **F9** if that is taken too. Windows does not say which program holds a key. You can also pick F9 yourself: `python hotkey.py --text-key f9`.
+If another program already uses Ctrl+Alt+Space, Windows never passes it to Vaani. Vaani says so when it starts and uses **Ctrl+Alt+T** (T for text, next to Ctrl+Alt+U for udhaar) instead. If that is taken too, it uses Ctrl+Shift+Space, then F9. Always use the key shown in the line `Vaani hotkey running. Hold <key> to speak.` Windows does not say which program holds a key. To use Ctrl+Alt+Space, change that program's shortcut and restart Vaani. With `--text-key f9`, only F9 is the text key; on many laptops you hold **Fn+F9**.
 To pick your own keys: `python hotkey.py --text-key "ctrl+shift+d" --udhaar-key "ctrl+shift+u"`.
 
 ## Provider fallback

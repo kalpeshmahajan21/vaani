@@ -2,7 +2,7 @@
 
   Ctrl+Alt+Space  dictate: the clean English is pasted into the window you are typing in
                   (and left on the clipboard). If another program already uses it,
-                  Ctrl+Shift+Space is used, then F9.
+                  Ctrl+Alt+T is used (T for text), then Ctrl+Shift+Space, then F9.
   Ctrl+Alt+U      udhaar: the sentence is saved in the udhaar book (udhaar.json), with a
                   "Saved: name, amount" note.
 
@@ -377,6 +377,8 @@ class App:
                          daemon=True).start()
         print(f"Vaani hotkey running. Hold {self.names[1]} to speak.")
         print("  Let go: the English is pasted where you are typing.")
+        if self.names[1].split("+")[-1].startswith("f"):
+            print(f"  On many laptops the F keys control brightness or sound: then hold Fn+{self.names[1]}.")
         print(f"  Hold {self.names[2]}, speak, let go: the entry is saved in the udhaar book.")
         if self.log_keys:
             print("  Key log is on: every key press and release is shown here (not saved).")
@@ -389,7 +391,7 @@ class App:
 
 
 TEXT_KEY = "ctrl+alt+space"
-TEXT_KEY_BACKUPS = ("ctrl+shift+space", "f9")  # tried in order when another program has the key
+TEXT_KEY_BACKUPS = ("ctrl+alt+t", "ctrl+shift+space", "f9")  # tried in order when another program has the key
 TEST_SECONDS = 3
 
 
@@ -461,8 +463,10 @@ def main():
         for backup in TEXT_KEY_BACKUPS:
             if is_free(text_key):
                 break
-            print(f"Another program already uses {text_key}, so trying {backup}.")
             text_key = backup
+        if text_key != TEXT_KEY:
+            print(f"Note: another program on this PC already uses {TEXT_KEY}, so Windows never passes it "
+                  f"to Vaani. Use {text_key} for text instead.")
     try:
         App(text_key, args.udhaar_key, args.fake_mic, args.log_keys).run()
     except ValueError as error:
