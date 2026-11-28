@@ -31,9 +31,18 @@ Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/M
 
 ### Pages
 The left sidebar (a top bar on a phone) has four pages:
-- **Voice**: the mic. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows the detected language and two cards, Original and English, each with Copy.
+- **Voice**: the mic. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows the detected language and two cards, Original and English, each with Copy. The Original card appears as soon as speech-to-text finishes; the English card says "Writing English…" until the cleanup is done. If you spoke plain English, the cleanup step is skipped.
 - **Udhaar book** (`/book`): who owes what. Click a name for the full statement.
 - **History** and **Keys**: below.
+
+### Step timing
+Each clip writes one line to the server log (the terminal, or `docker compose logs`) with how long each step took:
+
+```
+Timing: upload 0.00s, prepare 0.06s, speech 1.19s (Sarvam), english 1.88s (Gemini), entry 0.94s, total 4.45s
+```
+
+Only step names, seconds and service names are logged: never keys, audio or what was said. The first clip after a start also shows `first-run load`, the one-time time to load the AI libraries.
 
 ### Keys panel (no .env needed)
 Open **Keys** in the sidebar and paste your Sarvam, Gemini and Groq keys.

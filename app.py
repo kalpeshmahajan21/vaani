@@ -4,11 +4,14 @@ Reuses the existing pipeline in transcribe.py (Sarvam -> Gemini -> Groq) and udh
 Run locally:  python app.py   then open http://localhost:3000
 """
 import json
+import logging
 import os
 import queue
+import re
 import subprocess
 import tempfile
 import threading
+import time
 import traceback
 import uuid
 from datetime import datetime
@@ -28,6 +31,36 @@ MAX_SECONDS = 30  # Sarvam's quick API takes clips under 30 seconds
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB upload limit
+
+# One line per clip with how long each step took. Only step names, seconds and provider
+# names are logged: never keys, audio or what was said.
+timing_log = logging.getLogger("vaani.timing")
+if not timing_log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
+    timing_log.addHandler(_handler)
+    timing_log.setLevel(logging.INFO)
+    timing_log.propagate = False
+
+# Romanized Hindi/Marathi words that a speech service may still label "English" (Hinglish).
+# If one shows up, the English cleanup step still runs.
+NOT_ENGLISH_WORDS = {
+    "ne", "ka", "ki", "ke", "hai", "hain", "nahi", "nahin", "liya", "liye", "diya", "diye", "rupaye",
+    "rupaya", "rupay", "sau", "hazaar", "hazar", "aur", "mein", "ko", "se", "tha", "thi", "aaj", "kal",
+    "udhaar", "udhar", "paise", "bhi", "kya", "gaya", "gayi", "wala", "wali", "mera", "meri", "abhi",
+    "aahe", "ahe", "ani", "dila", "dile", "ghetla", "ghetle", "tyani", "tine", "kiti", "baki", "baaki",
+}
+
+
+def is_plain_english(text, languages):
+    # True only when the speech step heard English alone, in plain Latin letters, with no
+    # Hinglish words. Then the text is already English and the cleanup step is skipped.
+    if [language.lower() for language in languages] != ["english"]:
+        return False
+    if any(ord(char) > 127 and char.isalpha() for char in text):
+        return False
+    words = re.findall(r"[a-z]+", text.lower())
+    return bool(words) and not any(word in NOT_ENGLISH_WORDS for word in words)
 
 
 def env_has(name):
@@ -133,25 +166,62 @@ def no_progress(step, **info):
     pass
 
 
-def process(audio, progress=no_progress):
+class Stopwatch:
+    # Times named steps: with watch("speech"): ...  Results land in watch.seconds.
+    def __init__(self):
+        self.seconds = {}
+
+    def __call__(self, name):
+        watch = self
+
+        class Lap:
+            def __enter__(self):
+                self.start = time.perf_counter()
+
+            def __exit__(self, *exc):
+                watch.seconds[name] = time.perf_counter() - self.start
+
+        return Lap()
+
+
+def process(audio, progress=no_progress, watch=None):
     # The whole pipeline for one clip. progress(step, **info) is called as each real step
     # finishes ("detect", "transcribe", "english"), so the page can show live progress.
+    # watch (a Stopwatch) records how long each step took.
+    watch = watch or Stopwatch()
     transcribe, udhaar = pipeline()
-    wav_bytes = to_wav(audio)
+    with watch("prepare"):  # convert to 16 kHz WAV and check for silence
+        wav_bytes = to_wav(audio)
+        silent = wav_bytes is not None and transcribe.is_silent(wav_bytes)
     if wav_bytes is None:
         return {"error": "Couldn't read that file as audio. Try a WAV, MP3 or M4A voice clip.",
                 "failed": "detect"}
-    if transcribe.is_silent(wav_bytes):
+    if silent:
         return {"error": "I didn't hear anything in that clip. Please try another one.", "failed": "detect"}
     progress("detect")
 
     names = udhaar.book_names()  # customer names from the local book, as a hint for speech
-    original, languages, heard_by = transcribe.get_transcript(wav_bytes, names)
+    with watch("speech"):
+        original, languages, heard_by = transcribe.get_transcript(wav_bytes, names)
     if not original:
         return {"error": "I didn't hear any words in that clip. Please try another one.", "failed": "transcribe"}
-    progress("transcribe", by=heard_by, languages=languages)
-    english, english_by = transcribe.to_simple_english(original, names)
-    progress("english", by=english_by)
+    watch.speech_by = heard_by
+    progress("transcribe", by=heard_by, languages=languages, original=original)
+
+    if is_plain_english(original, languages):
+        english, english_by, english_first = original, "Not needed (already English)", None
+        watch.seconds["english"] = 0.0
+    else:
+        try:
+            with watch("english"):
+                english, english_by = transcribe.to_simple_english(original, names)
+        except transcribe.PROVIDER_ERRORS:
+            # Every English service is busy: keep the original text on screen.
+            return {"error": transcribe.ALL_BUSY_MESSAGE, "failed": "english",
+                    "original": original, "language_list": languages}
+        english_first = "Gemini"
+    watch.english_by = english_by
+    progress("english", by=english_by, english=english)
     result = {
         "original": original,
         "english": english,
@@ -161,14 +231,15 @@ def process(audio, progress=no_progress):
         # anything else means that step fell back to its backup.
         "steps": [
             {"step": "Speech", "by": heard_by, "first": "Sarvam"},
-            {"step": "English", "by": english_by, "first": "Gemini"},
+            {"step": "English", "by": english_by, "first": english_first or english_by},
         ],
     }
     result["fallbacks"] = [step for step in result["steps"] if step["by"] != step["first"]]
     result["id"] = uuid.uuid4().hex  # lets the browser keep each result in its history only once
 
     try:
-        entry = udhaar.extract_entry(original, english)
+        with watch("entry"):
+            entry = udhaar.extract_entry(original, english)
     except transcribe.AllBusyError:
         # Keep the transcript on screen; only the udhaar reading is skipped.
         result["entry_note"] = "Couldn't read a shop entry right now, so nothing was saved."
@@ -190,6 +261,7 @@ def process(audio, progress=no_progress):
 def index():
     # missing: keys not in .env (and, on a POST, not sent by the browser either). On a GET the
     # page's script hides the notice if this browser has those keys saved in its Keys panel.
+    started = time.perf_counter()
     sent = sent_keys() if request.method == "POST" else {}
     missing = missing_keys(sent)
     result = None
@@ -198,31 +270,62 @@ def index():
         if not upload or not upload.filename:
             result = {"error": "Please choose an audio file first."}
         else:
-            result = run_safely(upload.read(), sent)
+            result = run_safely(upload.read(), sent, upload_seconds=time.perf_counter() - started)
     return render_template("index.html", missing=missing, result=result, page="voice")
 
 
-def run_safely(audio, sent, progress=no_progress):
+def log_timing(watch, upload_seconds, total, result):
+    # e.g. "Timing: upload 0.05s, prepare 0.31s, speech 1.62s (Sarvam), english 1.80s (Gemini),
+    #       entry 1.20s, total 4.98s"
+    parts = [f"upload {upload_seconds:.2f}s"]
+    if watch.seconds.get("load", 0) >= 0.05:
+        parts.append(f"first-run load {watch.seconds['load']:.2f}s")
+    for name in ("prepare", "speech", "english", "entry"):
+        if name in watch.seconds:
+            by = getattr(watch, f"{name}_by", None)
+            if name == "english" and watch.seconds[name] == 0:
+                parts.append("english skipped (already English)")
+                continue
+            parts.append(f"{name} {watch.seconds[name]:.2f}s" + (f" ({by})" if by else ""))
+    parts.append(f"total {total:.2f}s")
+    outcome = f" [failed: {result.get('failed') or 'error'}]" if result.get("error") else ""
+    timing_log.info("Timing: %s%s", ", ".join(parts), outcome)
+
+
+def run_safely(audio, sent, progress=no_progress, upload_seconds=0.0):
     # process(), but a web page must never crash on one bad request, and never shows raw errors.
-    transcribe, _ = pipeline()
+    # Logs how long each step took, whatever the outcome.
+    watch, started = Stopwatch(), time.perf_counter()
+    with watch("load"):  # only slow on the first clip after start: loads the AI libraries
+        transcribe, _ = pipeline()
+    result = {"error": "unknown"}
     try:
         with transcribe.using_keys(sent):
-            return process(audio, progress)
+            result = process(audio, progress, watch)
+            return result
     except Exception as error:
-        if isinstance(error, transcribe.PROVIDER_ERRORS):
-            app.logger.warning("All providers failed: %s", type(error).__name__)
-            return {"error": transcribe.ALL_BUSY_MESSAGE}
-        # Where it failed, but not the error text: library messages can quote part of a key.
-        where = "".join(traceback.format_tb(error.__traceback__)[-3:])
-        app.logger.error("Processing failed: %s\n%s", type(error).__name__, where)
-        return {"error": "Something went wrong while processing that clip. Please try again."}
+        result = {"error": type(error).__name__}
+        return handle_error(error, transcribe)
+    finally:
+        log_timing(watch, upload_seconds, upload_seconds + time.perf_counter() - started, result)
+
+
+def handle_error(error, transcribe):
+    if isinstance(error, transcribe.PROVIDER_ERRORS):
+        app.logger.warning("All providers failed: %s", type(error).__name__)
+        return {"error": transcribe.ALL_BUSY_MESSAGE}
+    # Where it failed, but not the error text: library messages can quote part of a key.
+    where = "".join(traceback.format_tb(error.__traceback__)[-3:])
+    app.logger.error("Processing failed: %s\n%s", type(error).__name__, where)
+    return {"error": "Something went wrong while processing that clip. Please try again."}
 
 
 @app.route("/process", methods=["POST"])
 def process_live():
     # Same work as posting the form, but streamed: one JSON line per finished pipeline step,
     # then a last line with the finished result, so the page shows real progress as it happens.
-    sent = sent_keys()
+    started = time.perf_counter()
+    sent = sent_keys()  # reading the form waits for the whole upload to arrive
     missing = missing_keys(sent)
     upload = request.files.get("audio")
     if missing or not upload or not upload.filename:
@@ -232,10 +335,12 @@ def process_live():
         return Response(json.dumps({"result": result, "html": render_template("_result.html", result=result)})
                         + "\n", mimetype="application/x-ndjson")
     audio = upload.read()
+    upload_seconds = time.perf_counter() - started
     events = queue.Queue()
 
     def work():
-        result = run_safely(audio, sent, lambda step, **info: events.put({"step": step, **info}))
+        result = run_safely(audio, sent, lambda step, **info: events.put({"step": step, **info}),
+                            upload_seconds)
         events.put({"result": result})
 
     threading.Thread(target=work, daemon=True).start()
@@ -249,6 +354,11 @@ def process_live():
                 yield json.dumps({"result": summary,
                                   "html": render_template("_result.html", result=result)}) + "\n"
                 return
+            if event.get("step") == "transcribe":
+                # Show the Original text now; the English card waits for the cleanup step.
+                early = {"original": event["original"], "language_list": event["languages"],
+                         "pending_english": True}
+                event["html"] = render_template("_result.html", result=early)
             yield json.dumps(event) + "\n"
 
     return Response(stream_with_context(stream()), mimetype="application/x-ndjson",

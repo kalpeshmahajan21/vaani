@@ -1,8 +1,22 @@
 {# One finished result. Rendered inside the Voice page, and sent as HTML at the end of a live /process stream. #}
+{# Also rendered early, with pending_english set, as soon as speech-to-text finishes. #}
 {% if result.error %}
   <section class="card result-error" role="alert">
     <p class="error">{{ result.error }}</p>
   </section>
+  {% if result.original %}
+  {# The English step failed, but what was heard is still worth showing. #}
+  <article class="card result-card" aria-labelledby="original-label">
+    <div class="row-head">
+      <p class="label" id="original-label">Original</p>
+      <button type="button" class="copy" data-copy="original-text" aria-label="Copy original text">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+        <span>Copy</span>
+      </button>
+    </div>
+    <p class="text" lang="mul" id="original-text">{{ result.original }}</p>
+  </article>
+  {% endif %}
 {% else %}
   <div class="result-meta">
     {% for language in (result.language_list or [result.languages]) %}
@@ -25,14 +39,19 @@
     <article class="card result-card is-english" aria-labelledby="english-label">
       <div class="row-head">
         <p class="label" id="english-label">English</p>
-        <button type="button" class="copy" id="copy" data-copy="english" aria-label="Copy English text">
+        <button type="button" class="copy" id="copy" data-copy="english" aria-label="Copy English text"{% if result.pending_english %} disabled{% endif %}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
           <span>Copy</span>
         </button>
       </div>
-      <p class="text english" id="english">{{ result.english }}</p>
+      {% if result.pending_english %}
+      <p class="text english is-pending" id="english" aria-live="polite" aria-busy="true">Writing English…</p>
+      {% else %}
+      <p class="text english" id="english" aria-live="polite">{{ result.english }}</p>
+      {% endif %}
     </article>
   </div>
+  {% if result.pending_english %}{# the rest arrives with the finished result #}{% else %}
   {% if result.fallbacks %}
   <p class="meta fallback-note">{% for s in result.fallbacks %}{{ s.first }} didn’t answer, so {{ s.by }} did the {{ s.step|lower }} step.{% if not loop.last %} {% endif %}{% endfor %}</p>
   {% endif %}
@@ -61,5 +80,6 @@
   </article>
   {% elif result.entry_note %}
   <p class="meta">{{ result.entry_note }}</p>
+  {% endif %}
   {% endif %}
 {% endif %}

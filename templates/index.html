@@ -53,6 +53,11 @@
   .result-card { padding: 22px 24px 24px; }
   .result-card .row-head { margin-bottom: 8px; }
   .result-card.is-english { border-color: #c9ddcf; }
+  .result-card .text.is-pending { color: var(--muted); font-style: italic; animation: pending 1.4s ease-in-out infinite; }
+  @keyframes pending { 50% { opacity: 0.45; } }
+  @media (prefers-reduced-motion: reduce) { .result-card .text.is-pending { animation: none; } }
+  .copy:disabled { opacity: 0.45; cursor: default; }
+  .result-error + .result-card { margin-top: 16px; }
   .result-error { padding: 20px 24px; }
   .result-error .error { margin: 0; color: var(--error); font-weight: 500; }
 
@@ -244,9 +249,21 @@
           } else if (event.step === "transcribe") {
             setStep("transcribe", "done", event.by + (event.languages && event.languages.length ? " · " + event.languages.join(", ") : ""));
             setStep("english", "active");
-            statusLine.textContent = "Turning it into clean English…";
+            statusLine.textContent = "Writing English…";
+            if (event.html) {  // the Original text, shown now; English fills in when ready
+              slot.innerHTML = event.html;
+              slot.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+            }
           } else if (event.step === "english") {
             setStep("english", "done", event.by);
+            var english = document.getElementById("english");
+            if (english && typeof event.english === "string") {
+              english.textContent = event.english;
+              english.classList.remove("is-pending");
+              english.removeAttribute("aria-busy");
+              var copyEnglish = document.getElementById("copy");
+              if (copyEnglish) copyEnglish.disabled = false;
+            }
             statusLine.textContent = "Checking for a shop entry…";
           } else if (event.result) {
             slot.innerHTML = event.html;
