@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY transcribe.py udhaar.py app.py ./
 COPY templates ./templates
+COPY static ./static
 
 ENV PYTHONUNBUFFERED=1 VAANI_DATA_DIR=/app/web_data
 EXPOSE 3000
