@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}History · Vaani{% endblock %}
+{% block styles %}
+<style>
+  .history-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin: 0 0 18px; }
+  .history-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.6rem; }
+  .history-head p { margin: 4px 0 0; color: var(--muted); }
+  .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn.quiet:hover { background: var(--card); }
+  .history-list { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+  .history-item { padding: 22px 24px; }
+  .history-item .when { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+  .history-item .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .history-item .meta { margin-top: 16px; }
+  .history-item .badge { margin-left: 6px; }
+  .history-empty { padding: 26px; }
+</style>
+{% endblock %}
+{% block content %}
+  <section aria-labelledby="history-title">
+    <div class="history-head">
+      <div>
+        <h2 id="history-title">History</h2>
+        <p>Your last 50 results. Kept only in this browser, never on the server.</p>
+      </div>
+      <button type="button" class="btn quiet" id="clear-history" hidden>Clear history</button>
+    </div>
+    <ol class="history-list" id="history-list"></ol>
+    <div class="card history-empty" id="history-empty" hidden>
+      <p class="empty"><strong>Nothing here yet.</strong> Each recording you make on this browser shows up here.</p>
+    </div>
+    <p class="meta"><a class="details" href="{{ url_for('index') }}">Back to recording</a></p>
+  </section>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var STORE = "vaani.history";
+    var list = document.getElementById("history-list");
+    var empty = document.getElementById("history-empty");
+    var clearButton = document.getElementById("clear-history");
+    var COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
+
+    function load() { try { return JSON.parse(localStorage.getItem(STORE) || "[]"); } catch (e) { return []; } }
+
+    function when(iso) {
+      var date = new Date(iso);
+      if (isNaN(date)) return "";
+      return date.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    function el(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function copy(text, button, label) {
+      function done(ok) {
+        label.textContent = ok ? "Copied" : "Press Ctrl+C";
+        setTimeout(function () { label.textContent = "Copy"; }, 1800);
+      }
+      function fallback() {
+        var area = document.createElement("textarea");
+        area.value = text; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";
+        document.body.appendChild(area); area.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+        document.body.removeChild(area); button.focus();
+        done(ok);
+      }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+      else fallback();
+    }
+
+    function block(title, text, lang, extraClass) {
+      var wrap = el("div", "text-block");
+      var head = el("div", "row-head");
+      head.appendChild(el("p", "label", title));
+      var button = el("button", "copy");
+      button.type = "button";
+      button.innerHTML = COPY_ICON;
+      var label = el("span", null, "Copy");
+      button.appendChild(label);
+      button.setAttribute("aria-label", "Copy " + title.toLowerCase() + " text");
+      button.addEventListener("click", function () { copy(text, button, label); });
+      head.appendChild(button);
+      wrap.appendChild(head);
+      var body = el("p", "text" + (extraClass ? " " + extraClass : ""), text);
+      if (lang) body.lang = lang;
+      wrap.appendChild(body);
+      return wrap;
+    }
+
+    function render() {
+      var items = load();
+      list.innerHTML = "";
+      empty.hidden = items.length > 0;
+      clearButton.hidden = items.length === 0;
+      items.forEach(function (item) {
+        var card = el("li", "card history-item");
+        card.appendChild(el("p", "when", when(item.time)));
+        card.appendChild(block("Original", item.original || "", "mul"));
+        card.appendChild(block("English", item.english || "", null, "english"));
+        var steps = item.steps || [];
+        var meta = el("p", "meta providers");
+        if (item.languages) meta.appendChild(el("span", null, item.languages));
+        meta.appendChild(el("span", null, steps.map(function (s) { return s.step + ": " + s.by + "."; }).join(" ")));
+        if (steps.some(function (s) { return s.by !== s.first; })) meta.appendChild(el("span", "badge", "Fallback used"));
+        card.appendChild(meta);
+        list.appendChild(card);
+      });
+    }
+
+    clearButton.addEventListener("click", function () {
+      if (!window.confirm("Delete all history from this browser? This can't be undone.")) return;
+      try { localStorage.removeItem(STORE); } catch (e) { /* nothing to clear */ }
+      render();
+    });
+
+    render();
+  })();
+</script>
+{% endblock %}

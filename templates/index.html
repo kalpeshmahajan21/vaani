@@ -52,6 +52,8 @@
         <span>{% for s in result.steps %}{{ s.step }}: {{ s.by }}.{% if not loop.last %} {% endif %}{% endfor %}</span>
         {% if result.fallbacks %}<span class="badge">Fallback used</span>{% endif %}
       </p>
+      {# For the History page: this browser saves the result in its own storage, never the server. #}
+      <script type="application/json" id="result-data">{{ {"id": result.id, "original": result.original, "english": result.english, "languages": result.languages, "steps": result.steps}|tojson }}</script>
       {% if result.fallbacks %}
       <p class="meta fallback-note">{% for s in result.fallbacks %}{{ s.first }} didn’t answer, so {{ s.by }} did the {{ s.step|lower }} step.{% if not loop.last %} {% endif %}{% endfor %}</p>
       {% endif %}
@@ -152,6 +154,20 @@
       } else {
         document.getElementById("missing-list").innerHTML = stillMissing.map(function (n) { return "<code>" + n + "</code>"; }).join(", ");
       }
+    }
+
+    // Keep each result in this browser's history (latest 50). Nothing is written on the server.
+    var resultData = document.getElementById("result-data");
+    if (resultData) {
+      try {
+        var item = JSON.parse(resultData.textContent);
+        var history = JSON.parse(localStorage.getItem("vaani.history") || "[]");
+        if (!history.some(function (old) { return old.id === item.id; })) {
+          item.time = new Date().toISOString();
+          history.unshift(item);
+          localStorage.setItem("vaani.history", JSON.stringify(history.slice(0, 50)));
+        }
+      } catch (error) { /* storage blocked (private window?) or full: the result still shows */ }
     }
 
     // Copy the English result.

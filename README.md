@@ -34,6 +34,10 @@ Open **Keys** (link at the bottom of the page) and paste your Sarvam, Gemini and
 They stay in your browser (localStorage) and are sent with each recording. The server uses them for that one request only and never saves or logs them.
 They are shown masked (only the last 4 characters), and **Clear** removes them. A key saved here is used instead of the one in `.env`.
 
+### History
+Open **History** (link at the bottom of the page) to see your last 50 results: time, original text, English text and which services did each step, with Copy buttons.
+History is stored only in your browser (localStorage), never on the server or in any file. **Clear history** deletes it.
+
 ### With no keys
 The app still opens and the udhaar book still shows. It says "API key not set", with a link to the Keys panel, and lists the missing keys. The record button is turned off until keys are added. Nothing crashes.
 

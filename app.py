@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import traceback
+import uuid
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -148,6 +149,7 @@ def process(upload):
         ],
     }
     result["fallbacks"] = [step for step in result["steps"] if step["by"] != step["first"]]
+    result["id"] = uuid.uuid4().hex  # lets the browser keep each result in its history only once
 
     try:
         entry = udhaar.extract_entry(original, english)
@@ -198,6 +200,12 @@ def index():
     ledger, total = ledger_rows(udhaar)
     return render_template("index.html", missing=missing, result=result,
                            ledger=ledger, total=total)
+
+
+@app.route("/history")
+def history():
+    # The page is empty here; its script fills it from this browser's own storage.
+    return render_template("history.html")
 
 
 @app.route("/keys")
