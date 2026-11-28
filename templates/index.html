@@ -2,9 +2,9 @@
 {% block content %}
 
   {% if missing %}
-  <div class="notice" role="status">
-    <strong>API key not set — see README to add your own.</strong><br>
-    Missing: {% for name in missing %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+  <div class="notice" role="status" id="key-notice" data-missing="{{ missing|join(',') }}">
+    <strong>API key not set.</strong> <a class="details" href="{{ url_for('keys') }}">Add your keys in the Keys panel</a>.<br>
+    Missing: <span id="missing-list">{% for name in missing %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</span>
   </div>
   {% endif %}
 
@@ -127,6 +127,33 @@
     var statusLine = document.getElementById("status");
     var recorder = null, chunks = [], timer = null, stopTimer = null, startedAt = 0;
 
+    // Keys from the Keys panel live only in this browser. They go along with each recording,
+    // and take the place of the server's .env keys for that one request.
+    var KEY_FIELDS = { SARVAM_API_KEY: "sarvam", GEMINI_API_KEY: "gemini", GROQ_API_KEY: "groq" };
+    function savedKey(field) { try { return localStorage.getItem("vaani.key." + field) || ""; } catch (e) { return ""; } }
+    function addKeys(target) {
+      Object.keys(KEY_FIELDS).forEach(function (name) {
+        var field = KEY_FIELDS[name], value = savedKey(field);
+        if (target instanceof FormData) { if (value) target.append(field + "_key", value); return; }
+        var input = target.querySelector('input[name="' + field + '_key"]');
+        if (!input) { input = document.createElement("input"); input.type = "hidden"; input.name = field + "_key"; target.appendChild(input); }
+        input.value = value;
+      });
+    }
+    // If this browser has the keys the server lacks, hide the notice and turn recording on.
+    var notice = document.getElementById("key-notice");
+    if (notice) {
+      var stillMissing = notice.getAttribute("data-missing").split(",").filter(function (name) {
+        return name && !savedKey(KEY_FIELDS[name]);
+      });
+      if (!stillMissing.length) {
+        notice.hidden = true;
+        [recordButton, fileInput, document.getElementById("submit")].forEach(function (el) { el.disabled = false; });
+      } else {
+        document.getElementById("missing-list").innerHTML = stillMissing.map(function (n) { return "<code>" + n + "</code>"; }).join(", ");
+      }
+    }
+
     // Copy the English result.
     var copyButton = document.getElementById("copy");
     if (copyButton) {
@@ -157,6 +184,7 @@
 
     // Show that work is happening; transcription takes a few seconds.
     form.addEventListener("submit", function () {
+      addKeys(form);
       var button = document.getElementById("submit");
       button.disabled = true;
       button.textContent = "Working…";
@@ -244,11 +272,13 @@
         var transfer = new DataTransfer();
         transfer.items.add(file);
         fileInput.files = transfer.files;
+        addKeys(form);  // form.submit() skips the submit event, so add the keys here too
         form.submit();
       } catch (error) {
         // Older browsers can't fill a file input from code: send the same form fields with fetch.
         var data = new FormData();
         data.append("audio", file);
+        addKeys(data);
         fetch(form.action || window.location.href, { method: "POST", body: data })
           .then(function (response) { return response.text(); })
           .then(function (page) { document.open(); document.write(page); document.close(); });

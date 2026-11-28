@@ -6,6 +6,7 @@ Run locally:  python app.py   then open http://localhost:3000
 import os
 import subprocess
 import tempfile
+import traceback
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -14,6 +15,10 @@ from flask import Flask, render_template, request
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(FOLDER, ".env"))
 KEY_NAMES = ["SARVAM_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY"]
+KEY_FIELDS = {"SARVAM_API_KEY": "sarvam", "GEMINI_API_KEY": "gemini", "GROQ_API_KEY": "groq"}
+KEY_URLS = {"SARVAM_API_KEY": "https://dashboard.sarvam.ai",
+            "GEMINI_API_KEY": "https://aistudio.google.com/apikey",
+            "GROQ_API_KEY": "https://console.groq.com/keys"}
 DATA_DIR = os.getenv("VAANI_DATA_DIR", os.path.join(FOLDER, "web_data"))
 MAX_SECONDS = 30  # Sarvam's quick API takes clips under 30 seconds
 
@@ -21,21 +26,34 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB upload limit
 
 
-def missing_keys():
-    # A key counts as missing if it is empty or still the placeholder from .env.example.
-    missing = []
-    for name in KEY_NAMES:
-        value = os.getenv(name, "").strip()
-        if not value or value.lower().startswith("your-"):
-            missing.append(name)
-    return missing
+def env_has(name):
+    # A key counts as set if it is not empty and not the placeholder from .env.example.
+    value = os.getenv(name, "").strip()
+    return bool(value) and not value.lower().startswith("your-")
+
+
+def missing_keys(sent=None):
+    # Keys set neither in .env nor sent by the browser (Keys panel) with this request.
+    sent = sent or {}
+    return [name for name in KEY_NAMES if not env_has(name) and not sent.get(KEY_FIELDS[name])]
+
+
+def sent_keys():
+    # Keys the browser sent from its Keys panel. Used for this request only:
+    # never saved, never logged, never put back into the page.
+    keys = {}
+    for name, provider in KEY_FIELDS.items():
+        value = request.form.get(f"{provider}_key", "").strip()
+        if value and len(value) <= 300 and value.isprintable():
+            keys[provider] = value
+    return keys
 
 
 _pipeline = None
 
 
 def pipeline():
-    # Import the real pipeline only once all keys exist: the Gemini client refuses to start without one.
+    # The pipeline is imported on first use; its API clients are only made when a key is used.
     global _pipeline
     if _pipeline is None:
         import transcribe
@@ -152,46 +170,56 @@ def process(upload):
 
 @app.route("/", methods=["GET", "POST"])
 def index():
-    missing = missing_keys()
+    # missing: keys not in .env (and, on a POST, not sent by the browser either). On a GET the
+    # page's script hides the notice if this browser has those keys saved in its Keys panel.
+    sent = sent_keys() if request.method == "POST" else {}
+    missing = missing_keys(sent)
     result = None
     if request.method == "POST" and not missing:
         upload = request.files.get("audio")
         if not upload or not upload.filename:
             result = {"error": "Please choose an audio file first."}
         else:
+            transcribe, _ = pipeline()
             try:
-                result = process(upload)
+                with transcribe.using_keys(sent):
+                    result = process(upload)
             except Exception as error:  # a web page must never crash on one bad request
-                transcribe, _ = pipeline()
                 if isinstance(error, transcribe.PROVIDER_ERRORS):
                     # Never show raw provider errors; one friendly line instead.
                     app.logger.warning("All providers failed: %s", type(error).__name__)
                     result = {"error": transcribe.ALL_BUSY_MESSAGE}
                 else:
-                    app.logger.exception("Processing failed")
+                    # Where it failed, but not the error text: library messages can quote part of a key.
+                    where = "".join(traceback.format_tb(error.__traceback__)[-3:])
+                    app.logger.error("Processing failed: %s\n%s", type(error).__name__, where)
                     result = {"error": "Something went wrong while processing that clip. Please try again."}
-    ledger, total = ([], 0)
-    if not missing:  # the credit book is always shown, after any recording or none
-        _, udhaar = pipeline()
-        ledger, total = ledger_rows(udhaar)
+    _, udhaar = pipeline()  # the credit book is local, so it shows with or without keys
+    ledger, total = ledger_rows(udhaar)
     return render_template("index.html", missing=missing, result=result,
                            ledger=ledger, total=total)
+
+
+@app.route("/keys")
+def keys():
+    # The Keys panel. Keys typed here stay in the browser (localStorage); the server only
+    # says which keys .env already has (yes/no), never their values.
+    return render_template("keys.html", providers=[
+        {"field": KEY_FIELDS[name], "env": name, "in_env": env_has(name),
+         "label": KEY_FIELDS[name].title(), "url": KEY_URLS[name]} for name in KEY_NAMES])
 
 
 @app.route("/customer/<path:name>")
 def customer(name):
     # One customer's entries, oldest first, with the running balance after each one.
-    missing = missing_keys()
-    lines = []
-    if not missing:
-        _, udhaar = pipeline()
-        lines = statement(udhaar.load_ledger()).get(name, [])
+    _, udhaar = pipeline()
+    lines = statement(udhaar.load_ledger()).get(name, [])
     if not lines:
-        return render_template("customer.html", name=name, lines=[], missing=missing), 404
+        return render_template("customer.html", name=name, lines=[]), 404
     totals = {"bill": sum(line["bill"] or 0 for line in lines),
               "paid": sum(line["paid"] for line in lines),
               "owes": lines[-1]["balance"]}
-    return render_template("customer.html", name=name, lines=lines, totals=totals, missing=missing)
+    return render_template("customer.html", name=name, lines=lines, totals=totals)
 
 
 if __name__ == "__main__":

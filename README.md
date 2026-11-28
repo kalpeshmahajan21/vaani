@@ -29,8 +29,13 @@ Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/M
 3. Open http://localhost:3000. Click **Start recording**, speak (up to 30 seconds), click **Stop recording**.
    If the browser can't use the microphone, an upload box appears instead.
 
+### Keys panel (no .env needed)
+Open **Keys** (link at the bottom of the page) and paste your Sarvam, Gemini and Groq keys.
+They stay in your browser (localStorage) and are sent with each recording. The server uses them for that one request only and never saves or logs them.
+They are shown masked (only the last 4 characters), and **Clear** removes them. A key saved here is used instead of the one in `.env`.
+
 ### With no keys
-The app still opens. It shows "API key not set — see README to add your own" and lists the missing keys. The record button is turned off. Nothing crashes.
+The app still opens and the udhaar book still shows. It says "API key not set", with a link to the Keys panel, and lists the missing keys. The record button is turned off until keys are added. Nothing crashes.
 
 ### Without Docker
 Needs Python 3.12+ and ffmpeg.

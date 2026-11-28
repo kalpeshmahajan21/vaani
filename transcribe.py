@@ -1,3 +1,5 @@
+import contextlib
+import contextvars
 import csv
 import io
 import json
@@ -70,12 +72,51 @@ class Transcript(BaseModel):
 
 sys.stdout.reconfigure(encoding="utf-8")
 load_dotenv(os.path.join(FOLDER, ".env"))
-client = genai.Client(
-    http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1))
-)
-sarvam = SarvamAI(api_subscription_key=os.getenv("SARVAM_API_KEY", "").strip())
-groq = OpenAI(api_key=os.getenv("GROQ_API_KEY", "").strip(),
-              base_url="https://api.groq.com/openai/v1")
+def make_client(provider, key):
+    # One API client. key=None means "use the key from .env".
+    if provider == "gemini":
+        options = types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1))
+        return genai.Client(api_key=key, http_options=options) if key else genai.Client(http_options=options)
+    if provider == "sarvam":
+        return SarvamAI(api_subscription_key=key or os.getenv("SARVAM_API_KEY", "").strip())
+    return OpenAI(api_key=key or os.getenv("GROQ_API_KEY", "").strip(),
+                  base_url="https://api.groq.com/openai/v1")
+
+
+# Keys a web visitor typed into the Keys panel, for the current request only. A ContextVar is
+# separate for every request thread, so one visitor's keys are never used for another's.
+# They live in memory for that one request: never written to a file, never logged.
+_request_clients = contextvars.ContextVar("vaani_request_clients", default=None)
+
+
+class CurrentClient:
+    # Stands in for one provider's client: this request's own key if it sent one,
+    # otherwise the .env key (that client is made on first use, so no key is needed to start).
+    def __init__(self, provider):
+        self._provider = provider
+        self._default = None
+
+    def __getattr__(self, attribute):
+        own = (_request_clients.get() or {}).get(self._provider)
+        if own is None:
+            if self._default is None:
+                self._default = make_client(self._provider, None)
+            own = self._default
+        return getattr(own, attribute)
+
+
+client, sarvam, groq = CurrentClient("gemini"), CurrentClient("sarvam"), CurrentClient("groq")
+
+
+@contextlib.contextmanager
+def using_keys(keys):
+    # keys: {"sarvam": "...", "gemini": "...", "groq": "..."}; empty ones fall back to .env.
+    clients = {provider: make_client(provider, key) for provider, key in keys.items() if key}
+    token = _request_clients.set(clients)
+    try:
+        yield
+    finally:
+        _request_clients.reset(token)
 
 
 def status_of(error):

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Keys · Vaani{% endblock %}
+{% block styles %}
+<style>
+  .keys { padding: 26px; }
+  .keys h2 { margin: 0 0 6px; font-family: var(--serif); font-weight: 400; font-size: 1.6rem; }
+  .keys .lead { margin: 0 0 22px; color: var(--muted); }
+  .key-row { display: grid; gap: 8px; padding: 18px 0; border-top: 1px solid var(--line); }
+  .key-row label { font-weight: 600; }
+  .key-row input {
+    width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg); color: var(--ink); font: inherit; font-family: ui-monospace, Consolas, monospace;
+  }
+  .key-row input:focus-visible { outline: 3px solid var(--marigold); outline-offset: 1px; }
+  .key-state { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .key-state code { font-size: 0.95em; }
+  .key-state.set { color: var(--brand); }
+  .key-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-top: 18px; border-top: 1px solid var(--line); }
+  .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn.quiet:hover { background: var(--bg); }
+  .saved-note { margin: 0; color: var(--muted); }
+</style>
+{% endblock %}
+{% block content %}
+  <section class="card keys" aria-labelledby="keys-title">
+    <h2 id="keys-title">Keys</h2>
+    <p class="lead">Your keys stay in this browser. They are sent with each recording and never saved on the server.</p>
+
+    <form id="keys-form" autocomplete="off">
+      {% for p in providers %}
+      <div class="key-row">
+        <label for="key-{{ p.field }}">{{ p.label }} key</label>
+        <p class="key-state" id="state-{{ p.field }}" data-in-env="{{ 'yes' if p.in_env else 'no' }}"></p>
+        <input type="password" id="key-{{ p.field }}" data-field="{{ p.field }}" spellcheck="false"
+               placeholder="Paste a new {{ p.label }} key" aria-describedby="state-{{ p.field }}">
+        <p class="key-state">No key? Get one at <a class="details" href="{{ p.url }}" target="_blank" rel="noopener">{{ p.url.split('//')[1] }}</a></p>
+      </div>
+      {% endfor %}
+      <div class="key-actions">
+        <button type="submit" class="btn">Save keys</button>
+        <button type="button" class="btn quiet" id="clear-keys">Clear</button>
+        <p class="saved-note" id="saved-note" aria-live="polite"></p>
+      </div>
+    </form>
+    <p class="meta"><a class="details" href="{{ url_for('index') }}">Back to recording</a></p>
+  </section>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var PREFIX = "vaani.key.";
+    var inputs = document.querySelectorAll("#keys-form input[data-field]");
+    function read(field) { try { return localStorage.getItem(PREFIX + field) || ""; } catch (e) { return ""; } }
+    function write(field, value) { try { value ? localStorage.setItem(PREFIX + field, value) : localStorage.removeItem(PREFIX + field); return true; } catch (e) { return false; } }
+    function mask(value) { return "••••••••" + value.slice(-4); }
+
+    function show() {
+      inputs.forEach(function (input) {
+        var field = input.getAttribute("data-field");
+        var state = document.getElementById("state-" + field);
+        var saved = read(field);
+        state.classList.toggle("set", !!saved);
+        if (saved) {
+          state.innerHTML = "Saved in this browser: <code></code>. This one is used instead of the server's.";
+          state.querySelector("code").textContent = mask(saved);
+        } else if (state.getAttribute("data-in-env") === "yes") {
+          state.textContent = "Not set here. The server's own key (.env) is used.";
+        } else {
+          state.textContent = "Key not set.";
+        }
+      });
+    }
+
+    document.getElementById("keys-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      var count = 0, ok = true;
+      inputs.forEach(function (input) {
+        var value = input.value.trim();
+        if (value) { ok = write(input.getAttribute("data-field"), value) && ok; count++; }
+        input.value = "";  // don't leave the full key on screen
+      });
+      document.getElementById("saved-note").textContent = !ok ? "This browser blocked saving (private window?)."
+        : count ? "Saved." : "Paste a key first.";
+      show();
+    });
+
+    document.getElementById("clear-keys").addEventListener("click", function () {
+      inputs.forEach(function (input) { write(input.getAttribute("data-field"), ""); input.value = ""; });
+      document.getElementById("saved-note").textContent = "Keys removed from this browser.";
+      show();
+    });
+
+    show();
+  })();
+</script>
+{% endblock %}
