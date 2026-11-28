@@ -34,6 +34,7 @@ from ctypes import wintypes
 import numpy as np
 import sounddevice as sd
 
+import overlay
 import transcribe as vaani
 import udhaar
 
@@ -249,8 +250,19 @@ def to_wav(chunks):
     return buffer.getvalue()
 
 
-def beep(frequency):
-    threading.Thread(target=winsound.Beep, args=(frequency, 90), daemon=True).start()
+CHIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds", "hotkey-start.wav")
+
+
+def chime():
+    # The start sound (sounds/hotkey-start.wav). Plays in the background; silent if the file is gone.
+    if os.path.exists(CHIME):
+        winsound.PlaySound(CHIME, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+
+
+def level_of(samples):
+    # Loudness of a bit of audio as 0..1 for the waves: room noise about 0, normal speech about 0.7.
+    rms = float(np.sqrt(np.mean(np.square(samples.astype(np.float32))))) / 32768.0
+    return min(1.0, max(0.0, (20 * np.log10(rms + 1e-9) + 56) / 44))
 
 
 def process(mode, wav_bytes):
@@ -290,34 +302,22 @@ class App:
         self.results = queue.Queue()
         self.recording = None  # (hotkey id, stream, chunks, start time, window) while a key is held
         self.busy = False
+        self.fake_levels = None  # testing only: loudness of the fake clip, 20 per second
+        if fake_mic:
+            with wave.open(fake_mic, "rb") as clip:
+                rate = clip.getframerate()
+                samples = np.frombuffer(clip.readframes(clip.getnframes()), dtype=np.int16)
+            step = max(1, rate // 20)
+            self.fake_levels = [level_of(samples[i:i + step]) for i in range(0, len(samples) - step + 1, step)]
+        overlay.dpi_aware()
         self.root = tk.Tk()
         self.root.withdraw()
-        self.toast_window = None
+        # The waves and the status pill just above the taskbar (see overlay.py).
+        self.overlay = overlay.Overlay(self.root)
 
-    # --- toast: a small note in the bottom-right corner that never takes the keyboard focus ---
-    def toast(self, text, seconds=2.5):
-        if self.toast_window is not None:
-            self.toast_window.destroy()
-        window = tk.Toplevel(self.root)
-        window.overrideredirect(True)
-        window.attributes("-topmost", True)
-        window.configure(bg="#1f5d3f")
-        tk.Label(window, text=text, bg="#1f5d3f", fg="white", font=("Segoe UI", 11),
-                 padx=16, pady=10, wraplength=360, justify="left").pack()
-        window.update_idletasks()
-        x = window.winfo_screenwidth() - window.winfo_reqwidth() - 24
-        y = window.winfo_screenheight() - window.winfo_reqheight() - 72
-        window.geometry(f"+{x}+{y}")
-        hwnd = user32.GetParent(window.winfo_id()) or window.winfo_id()
-        style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
-        user32.SetWindowLongW(hwnd, -20, style | 0x08000000 | 0x00000080)  # NOACTIVATE | TOOLWINDOW
-        self.toast_window = window
-        window.after(int(seconds * 1000), lambda: self._close_toast(window))
-
-    def _close_toast(self, window):
-        if self.toast_window is window:
-            window.destroy()
-            self.toast_window = None
+    # --- toast: a message in the pill above the waves; never takes the keyboard focus ---
+    def toast(self, text, seconds=2.6):
+        self.overlay.message(text, seconds)
 
     # --- recording ---
     def start(self, hotkey_id):
@@ -326,32 +326,39 @@ class App:
             return
         chunks = []
         stream = None
+        self.overlay.level = 0.0
+
+        def on_audio(data, frames, when, status):
+            chunks.append(data.copy())
+            self.overlay.level = level_of(data)  # the waves follow your voice
+
         if not self.fake_mic:
             try:
-                stream = sd.InputStream(samplerate=vaani.SAMPLE_RATE, channels=1, dtype="int16",
-                                        callback=lambda data, frames, when, status: chunks.append(data.copy()))
+                stream = sd.InputStream(samplerate=vaani.SAMPLE_RATE, channels=1, dtype="int16", callback=on_audio)
                 stream.start()
             except sd.PortAudioError as error:
                 self.toast(vaani.explain_failure(error).strip(), 5)
                 return
         self.recording = (hotkey_id, stream, chunks, time.time(), user32.GetForegroundWindow())
         print(f"[hotkey] {self.names[hotkey_id]} pressed: recording")
-        beep(880)
+        chime()
         mode = self.hotkeys[hotkey_id][0]
-        self.toast("● Recording… let go to finish" if mode == "text" else "● Udhaar: say the entry, then let go",
-                   MAX_SECONDS)
+        self.overlay.listen("Listening…" if mode == "text" else "Udhaar: say the entry")
 
     def watch_key(self):
         # While recording: stop when the main key is let go, or at the 30-second limit.
         hotkey_id, stream, chunks, started, window = self.recording
         _, (_, vk, _) = self.hotkeys[hotkey_id]
+        if self.fake_levels is not None:  # testing: move the waves with the fake clip's loudness
+            index = int((time.time() - started) * 20)
+            self.overlay.level = float(self.fake_levels[index]) if index < len(self.fake_levels) else 0.0
         if is_down(vk) and time.time() - started < MAX_SECONDS:
             return
         self.recording = None
+        self.overlay.level = 0.0
         if stream is not None:
             stream.stop()
             stream.close()
-        beep(660)
         held = time.time() - started
         print(f"[hotkey] {self.names[hotkey_id]} released after {held:.1f}s")
         if held < MIN_SECONDS:
@@ -365,8 +372,8 @@ class App:
         else:
             wav_bytes = to_wav(chunks)
         self.busy = True
-        self.toast("Working…", 60)
         mode = self.hotkeys[hotkey_id][0]
+        self.overlay.think("Writing English…" if mode == "text" else "Saving the entry…")
         threading.Thread(target=self.work, args=(mode, wav_bytes, window), daemon=True).start()
 
     def work(self, mode, wav_bytes, window):
@@ -411,7 +418,7 @@ class App:
                     paste_into(window)
                 except OSError as error:
                     note = str(error)
-            self.toast(note, 3.5)
+            self.toast(note, 3.2)
             print(note)
         except queue.Empty:
             pass
@@ -432,6 +439,7 @@ class App:
         signal.signal(signal.SIGINT, lambda *_: self.root.after(0, self.root.quit))
         self.root.after(POLL_MS, self.tick)
         self.root.mainloop()
+        self.overlay.close()
         print("\nStopped.")
 
 
@@ -450,11 +458,10 @@ def run_test():
         sys.exit("No microphone found. Check Windows Settings > System > Sound > Input.")
     print(f"Microphone: {device}")
     print(f"Recording {TEST_SECONDS} seconds... speak now.")
-    winsound.Beep(880, 90)
+    chime()
     audio = sd.rec(int(TEST_SECONDS * vaani.SAMPLE_RATE), samplerate=vaani.SAMPLE_RATE,
                    channels=1, dtype="int16")
     sd.wait()
-    winsound.Beep(660, 90)
     wav_bytes = to_wav([audio])
     path = os.path.join(tempfile.gettempdir(), "vaani_hotkey_test.wav")
     with open(path, "wb") as file:
@@ -479,6 +486,37 @@ def run_test():
     print("(Test mode: nothing was pasted.)")
 
 
+def run_demo():
+    # --demo: show the waves and the pill for a few seconds. Records nothing, sends nothing, pastes nothing.
+    overlay.dpi_aware()
+    root = tk.Tk()
+    root.withdraw()
+    view = overlay.Overlay(root)
+    started = time.time()
+    steps = [(0.0, lambda: (chime(), view.listen("Listening…"))),
+             (5.2, lambda: view.think("Writing English…")),
+             (7.6, lambda: view.message("Pasted (demo: nothing was typed)", 2.6)),
+             (11.0, root.quit)]
+    for at, action in steps:
+        root.after(int(at * 1000), action)
+
+    def speak():
+        # Quiet for a second (a flat line), then a made-up voice that rises and falls like speech.
+        t = time.time() - started
+        if t < 5.2:
+            voice = 0.0 if t < 1.2 else max(0.0, 0.55 + 0.35 * np.sin(t * 7.1) * np.sin(t * 2.3) + 0.1 * np.sin(t * 17))
+            view.level = min(1.0, voice)
+            root.after(50, speak)
+        else:
+            view.level = 0.0
+
+    speak()
+    print("Demo: watch the bottom of the screen. Nothing is recorded or pasted.")
+    root.mainloop()
+    view.close()
+    print("Demo done.")
+
+
 def is_free(text):
     # True if no other program has claimed this hotkey yet.
     flags, vk, _ = parse_hotkey(text)
@@ -497,12 +535,17 @@ def main():
                         help="record 3 seconds, print the transcript and English, paste nothing")
     parser.add_argument("--log-keys", action="store_true",
                         help="print every key press and release (to find a key problem)")
+    parser.add_argument("--demo", action="store_true",
+                        help="show the waves for 11 seconds; records and pastes nothing")
     parser.add_argument("--fake-mic", metavar="WAV", help=argparse.SUPPRESS)  # testing without speaking
     args = parser.parse_args()
     if sys.platform != "win32":
         sys.exit("hotkey.py works on Windows only.")
     if args.test:
         run_test()
+        return
+    if args.demo:
+        run_demo()
         return
     text_key = args.text_key
     if text_key is None:
