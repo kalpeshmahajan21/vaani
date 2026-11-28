@@ -142,7 +142,7 @@ def is_silent(wav_bytes):
 
 def sound_skeleton(word):
     # Turn a word into its consonant sounds, the same for Devanagari and English letters:
-    # "समर्थ" and "Samarth" both become "smrth"; "शिवम" becomes "shvm", "Shivani" becomes "shvn".
+    # "रमेश" and "Ramesh" both become "rmsh"; "रोहन" becomes "rhn", "Rohit" becomes "rht".
     skeleton = ""
     for char in word.lower():
         if char in DEVANAGARI_SOUNDS:
@@ -156,7 +156,7 @@ def check_names(plain, hinted, heard_is_right):
     # Keep the hinted text, but where the hint put a list name and the plain
     # transcription heard a clearly different word, ask heard_is_right(heard, changed)
     # which one was really spoken. Either transcription can be the wrong one.
-    # Each word of each name counts, so "Raj Shamani" gives "rj" and "shmn".
+    # Each word of each name counts, so "Ram Kumar" gives "rm" and "kmr".
     names = {sound_skeleton(word) for word in NAMES_HINT.replace(",", " ").split()}
     names = {name for name in names if len(name) >= 2}  # too-short sounds would match almost any word
     plain_words, hinted_words = plain.split(), hinted.split()
@@ -211,7 +211,7 @@ def listen_again(wav_bytes, sentence):
 
 
 def bare(text):
-    # The word without surrounding punctuation, so "Samarth," and "Samarth" count as the same.
+    # The word without surrounding punctuation, so "Ramesh," and "Ramesh" count as the same.
     return text.strip().strip(".,!?;:'\"।()-").strip()
 
 
