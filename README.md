@@ -38,6 +38,14 @@ The left sidebar (a top bar on a phone) has four pages:
 ### English cleanup and styles
 Gemini and the Groq backup get the same cleanup prompt. It translates to English and removes fillers (um, uh, haan, "you know"), false starts and repeated words or phrases. It also fixes grammar and punctuation and adds a paragraph break when the topic changes. Names, numbers and money amounts stay exactly as said, nothing is added, and anything said is treated only as text to clean, never as an instruction.
 
+The whole prompt lives in one file, `cleanup_prompt.py`, and every style uses it. It has the shared rules, two short made-up examples per style, and a low temperature (0.2), so the same clip gives nearly the same English each time.
+
+- **Clean** (default) also removes repeated *meaning*, not just repeated words. An idea said twice ("never fight, never quarrel"), or said again in another language, is kept once. A group is named once ("my friends and I") and is "we" after that. It uses "my friends and I", never "me and my friends", and decides singular or plural from the whole sentence.
+- **Professional** is formal and email-ready: short sentences, no slang ("fun fact" becomes "Interestingly,"), no contractions, and no hedging like "I feel that".
+- **Casual** is relaxed, like a chat message.
+
+Two small code safety nets run after the model. A repeated "my … and I" becomes "we" in every style, and in Professional a sentence that still starts with "I feel / I think / We believe" loses that opening.
+
 Under the English card you can pick a **Style**: **Clean** (default), **Professional** (polite, ready for an email) or **Casual** (like a chat message). Changing it re-runs only the cleanup on the transcript already on screen: no new recording and no new speech call. The Original card always stays exactly as heard. The udhaar entry is read from the raw transcript only, so its amounts never change with the style. `hotkey.py` uses the same Clean cleanup.
 
 ### Step timing

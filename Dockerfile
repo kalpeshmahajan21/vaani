@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY transcribe.py udhaar.py app.py ./
+COPY transcribe.py udhaar.py app.py cleanup_prompt.py ./
 COPY templates ./templates
 COPY static ./static
 

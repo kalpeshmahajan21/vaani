@@ -31,7 +31,8 @@ class Entry(BaseModel):
 ENTRY_PROMPT = (
     "You read one sentence from a small shopkeeper's udhaar (credit) book. "
     "Fill these fields:\n"
-    "- name: the customer's name in English letters, or empty if none.\n"
+    "- name: the customer's name written in English (Latin) letters, never in Devanagari "
+    "(रमेश -> Ramesh, सुनीता -> Sunita), or empty if none.\n"
     "- type: 'credit' if the customer took something or money on udhaar (now owes more); "
     "'paid' if the customer paid money back or cleared the account; "
     "empty if the sentence is not a credit or payment entry at all.\n"
