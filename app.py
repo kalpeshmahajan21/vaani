@@ -113,10 +113,11 @@ def process(upload):
     if transcribe.is_silent(wav_bytes):
         return {"error": "I didn't hear anything in that clip. Please try another one."}
 
-    original, languages, heard_by = transcribe.get_transcript(wav_bytes)
+    names = udhaar.book_names()  # customer names from the local book, as a hint for speech
+    original, languages, heard_by = transcribe.get_transcript(wav_bytes, names)
     if not original:
         return {"error": "I didn't hear any words in that clip. Please try another one."}
-    english, english_by = transcribe.to_simple_english(original)
+    english, english_by = transcribe.to_simple_english(original, names)
     result = {
         "original": original,
         "english": english,

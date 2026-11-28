@@ -9,6 +9,7 @@ Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/M
 ## What Vaani does
 - **Speak, get clean English.** Talk in Hindi, Marathi, Hinglish or English, mixed however you like. Vaani shows your words in their own script, then a clean English version.
 - **Udhaar book by voice.** For shopkeepers: say an entry like "Ramesh ne paanch sau rupaye ka gehu udhaar liya". Vaani saves the customer, amount and item, and keeps a table of who owes what.
+- **Knows your customers' names.** The names already in your udhaar book are sent as a hint to the speech step (Sarvam keyterms; Gemini when it is the backup), so they are heard and spelled better. Nothing is hardcoded, and the names come only from your own book on your machine. The English step decides from the sentence whether a word is a name or a normal word ("Karan ne kaaran sangitla" → "Karan gave the reason"). It is better, not perfect: unclear audio can still get a name wrong.
 
 ## Run it
 1. Copy `.env.example` to `.env` and put in your own keys:

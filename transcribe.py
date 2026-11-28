@@ -163,8 +163,12 @@ def transcribe(wav_bytes, hint=""):
     )
     if hint:
         prompt += (
-            f" The following names or terms may appear in the audio: {hint}. "
-            "Use one of these spellings only when the spoken word sounds the same as it, "
+            f" These customer names may appear in the audio: {hint}. "
+            "They are listed in English letters only for reference: keep writing Marathi and "
+            "Hindi in Devanagari, names included. Some of these names are also normal words "
+            "(for example दीपक is also 'lamp', आशा is also 'hope'): decide from the sentence "
+            "whether the word is used as a person or as a normal word. "
+            "Use one of these names only when the spoken word sounds the same as it, "
             "with the same syllables, and was just unclear or hard to hear. "
             "If the speaker said a different name or word that only sounds similar, "
             "such as one with a different ending or an extra or missing syllable, "
@@ -204,12 +208,26 @@ def sound_skeleton(word):
     return skeleton
 
 
-def check_names(plain, hinted, heard_is_right):
+MAX_NAMES = 50  # Sarvam takes up to 50 keyterms, each up to 64 characters
+
+
+def hint_names(names=()):
+    # The names to listen for: customer names passed in (from the udhaar book) plus any in
+    # NAMES_HINT. Nothing is hardcoded; with an empty book and NAMES_HINT = "" this is [].
+    found = []
+    for name in list(names) + NAMES_HINT.split(","):
+        name = " ".join(str(name).split())[:64]
+        if name and name.lower() not in {seen.lower() for seen in found}:
+            found.append(name)
+    return found[:MAX_NAMES]
+
+
+def check_names(plain, hinted, heard_is_right, hint=""):
     # Keep the hinted text, but where the hint put a list name and the plain
     # transcription heard a clearly different word, ask heard_is_right(heard, changed)
     # which one was really spoken. Either transcription can be the wrong one.
     # Each word of each name counts, so "Ram Kumar" gives "rm" and "kmr".
-    names = {sound_skeleton(word) for word in NAMES_HINT.replace(",", " ").split()}
+    names = {sound_skeleton(word) for word in (hint or NAMES_HINT).replace(",", " ").split()}
     names = {name for name in names if len(name) >= 2}  # too-short sounds would match almost any word
     plain_words, hinted_words = plain.split(), hinted.split()
     matcher = SequenceMatcher(None, [sound_skeleton(w) for w in plain_words],
@@ -267,11 +285,11 @@ def bare(text):
     return text.strip().strip(".,!?;:'\"।()-").strip()
 
 
-def transcribe_sarvam(wav_path):
+def transcribe_sarvam(wav_path, names=()):
     # Sarvam speech-to-text. Returns the raw transcript and the language it detected.
-    keyterms = [name.strip() for name in NAMES_HINT.split(",") if name.strip()] or None
+    keyterms = hint_names(names) or None
     if SARVAM_MODEL != "saaras:v4":
-        keyterms = None  # Sarvam only accepts a names list on saaras:v4
+        keyterms = None  # Sarvam only accepts a names list on saaras:v4; Gemini gets it instead
     with open(wav_path, "rb") as audio:
         response = sarvam.speech_to_text.transcribe(
             file=audio, model=SARVAM_MODEL, mode=SARVAM_MODE, keyterms=keyterms
@@ -280,12 +298,13 @@ def transcribe_sarvam(wav_path):
     return (response.transcript or "").strip(), [language]
 
 
-def transcribe_gemini(wav_bytes):
-    # The earlier Gemini audio method, now the backup. Uses the names check when NAMES_HINT is set.
-    original, languages = transcribe(wav_bytes, NAMES_HINT)
-    if NAMES_HINT and original:
+def transcribe_gemini(wav_bytes, names=()):
+    # The earlier Gemini audio method, now the backup. Uses the names check when there are names.
+    hint = ", ".join(hint_names(names))
+    original, languages = transcribe(wav_bytes, hint)
+    if hint and original:
         plain, _ = transcribe(wav_bytes)
-        original, undone = check_names(plain, original, listen_again(wav_bytes, original))
+        original, undone = check_names(plain, original, listen_again(wav_bytes, original), hint)
         for change in undone:
             print(f"Names check: kept what was heard, not the list name ({change})")
     return original, languages
@@ -299,14 +318,15 @@ def transcribe_groq(wav_bytes):
     return (reply.text or "").strip(), [language]
 
 
-def get_transcript(wav_bytes):
+def get_transcript(wav_bytes, names=()):
     # Speech chain: Sarvam, then Gemini audio, then Groq Whisper. Each gets one retry when busy.
+    # names: customer names to listen for (from the local udhaar book), sent as a hint.
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as file:
         file.write(wav_bytes)
     try:
         (original, languages), heard_by = first_answer([
-            ("Sarvam", lambda: transcribe_sarvam(file.name)),
-            ("Gemini", lambda: transcribe_gemini(wav_bytes)),
+            ("Sarvam", lambda: transcribe_sarvam(file.name, names)),
+            ("Gemini", lambda: transcribe_gemini(wav_bytes, names)),
             ("Groq", lambda: transcribe_groq(wav_bytes)),
         ], "transcript")
     finally:
@@ -314,9 +334,9 @@ def get_transcript(wav_bytes):
     return original, languages, heard_by
 
 
-def to_simple_english(text):
+def to_simple_english(text, names=()):
     # English chain: Gemini, then Groq. Each gets one retry when busy.
-    prompt = english_prompt(text)
+    prompt = english_prompt(text, hint_names(names))
     return first_answer([
         ("Gemini", lambda: gemini_english(prompt)),
         ("Groq", lambda: groq_english(prompt)),
@@ -338,7 +358,15 @@ def groq_english(prompt):
     return (reply.choices[0].message.content or "").strip()
 
 
-def english_prompt(text):
+def english_prompt(text, names=()):
+    known = ""
+    if names:
+        known = (
+            f"These customer names are known: {', '.join(names)}. A word that sounds like one of "
+            "them is that name only when the sentence uses it as a person (someone who buys, pays, "
+            "owes, comes, says). If the same sound works as a normal word there, translate it as "
+            "the normal word. "
+        )
     return (
         "Translate the text below into simple, natural English. "
         "Translate everything that was said, in the same order. "
@@ -355,6 +383,12 @@ def english_prompt(text):
         "Some words differ only by vowel length: कारण / 'kaaran' means 'because', "
         "while करण / 'Karan' is a person's name. If it is written in English letters as 'karan', "
         "decide from the sentence: if it joins two parts of a sentence, it means 'because'. "
+        "In general, decide from the context whether a word is a person's name or a normal word, "
+        "even if it is written like a name or with a capital letter: a name does something or has "
+        "something done to it, while a normal word (because, now, flower, light) fits the grammar "
+        "as a word. The same sentence can contain both, for example 'Karan ne kaaran sangitla' "
+        "means 'Karan gave the reason'. "
+        + known +
         "Only names of people and places stay as they are; no Hindi or Marathi words "
         "may be left in the English. "
         "If it is already English, just fix the grammar. "
@@ -362,7 +396,7 @@ def english_prompt(text):
     )
 
 
-def run_once():
+def run_once(names=()):
     # Returns (original, languages, english, providers), or None if nothing was heard.
     wav_bytes = record_wav()
     with open(LAST_RECORDING, "wb") as file:  # kept so a bad result can be replayed and checked
@@ -370,11 +404,11 @@ def run_once():
     if is_silent(wav_bytes):
         print("I didn't hear anything, please try again")
         return None
-    original, languages, heard_by = get_transcript(wav_bytes)
+    original, languages, heard_by = get_transcript(wav_bytes, names)
     if not original:
         print("I didn't hear anything, please try again")
         return None
-    english, english_by = to_simple_english(original)
+    english, english_by = to_simple_english(original, names)
     providers = f"transcript by {heard_by}, English by {english_by}"
     print(f"\nProviders: {providers}")
     print("\nLanguages:")

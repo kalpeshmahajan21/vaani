@@ -155,6 +155,16 @@ def load_ledger():
         return json.load(file)
 
 
+def book_names():
+    # Customer names already in this shop's book, most recent first, as a hint for speech.
+    # Read from the local udhaar.json only; an empty book gives an empty list.
+    names = []
+    for row in reversed(load_ledger()):
+        if row.get("name") and row["name"] not in names:
+            names.append(row["name"])
+    return names[:vaani.MAX_NAMES]
+
+
 def save_entry(entry, original):
     ledger = load_ledger()
     name = clean_name(entry.name, ledger)
@@ -209,7 +219,7 @@ def show_list():
 
 def record_entry():
     try:
-        result = vaani.run_once()
+        result = vaani.run_once(book_names())
         if result is None:
             return
         original, _, english, _ = result
