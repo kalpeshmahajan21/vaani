@@ -1,198 +1,5 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vaani</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #f5ede1;
-      --bg-deep: #eadfcd;
-      --card: #fffdf9;
-      --ink: #231c15;
-      --muted: #6b5f52;
-      --line: #e8dccb;
-      --brand: #1f5d3f;
-      --brand-ink: #ffffff;
-      --brand-soft: #e6f0e8;
-      --marigold: #d9901a;
-      --marigold-soft: #fbefd8;
-      --rec: #c2462b;
-      --rec-soft: rgba(194, 70, 43, 0.28);
-      --error: #a3321f;
-      --shadow: 0 1px 2px rgba(60, 40, 20, 0.06), 0 8px 24px rgba(60, 40, 20, 0.08);
-      --shadow-lift: 0 2px 4px rgba(60, 40, 20, 0.08), 0 18px 40px rgba(60, 40, 20, 0.12);
-      --radius: 20px;
-      --serif: "Young Serif", Georgia, "Times New Roman", serif;
-      --sans: "Mukta", system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", sans-serif;
-    }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    html { -webkit-text-size-adjust: 100%; }
-    body {
-      margin: 0; min-height: 100vh; color: var(--ink); font-family: var(--sans);
-      font-size: 17px; line-height: 1.55;
-      background:
-        radial-gradient(1200px 500px at 50% -120px, #fbf5ea 0%, rgba(251, 245, 234, 0) 70%),
-        linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
-      background-attachment: fixed;
-    }
-    main { max-width: 1040px; margin: 0 auto; padding: 56px 20px 80px; }
-
-    /* Header */
-    header { text-align: center; margin-bottom: 36px; }
-    .brand {
-      display: inline-flex; align-items: center; gap: 10px; margin: 0;
-      font-family: var(--serif); font-weight: 400; font-size: clamp(2.6rem, 6vw, 3.6rem);
-      letter-spacing: -0.02em; line-height: 1.05; color: var(--brand);
-    }
-    .brand-mark { width: 0.8em; height: 0.8em; }
-    .tagline { max-width: 34em; margin: 12px auto 0; color: var(--muted); font-size: 1.1rem; }
-
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-    .notice {
-      background: var(--marigold-soft); border: 1px solid #efd29c; border-radius: 14px;
-      padding: 14px 18px; margin: 0 auto 24px; max-width: 640px;
-    }
-    .notice code { font-size: 0.92em; }
-
-    /* Recorder */
-    .recorder { max-width: 640px; margin: 0 auto; padding: 40px 24px 30px; text-align: center; }
-    .record {
-      display: inline-flex; flex-direction: column; align-items: center; gap: 14px;
-      background: none; border: 0; padding: 0; color: var(--ink); font: inherit; cursor: pointer;
-    }
-    .record:disabled { cursor: not-allowed; opacity: 0.5; }
-    .mic {
-      position: relative; display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%;
-      background: var(--brand); color: var(--brand-ink);
-      box-shadow: 0 2px 4px rgba(60, 40, 20, 0.12), 0 12px 26px rgba(60, 40, 20, 0.16), inset 0 -3px 0 rgba(0, 0, 0, 0.12);
-      transition: transform 160ms ease, background-color 200ms ease, box-shadow 200ms ease;
-    }
-    .mic svg { width: 44px; height: 44px; }
-    .record:not(:disabled):hover .mic { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(60, 40, 20, 0.12), 0 18px 34px rgba(60, 40, 20, 0.2); }
-    .record:not(:disabled):active .mic { transform: translateY(0) scale(0.97); }
-    .record:focus-visible { outline: none; }
-    .record:focus-visible .mic { outline: 3px solid var(--marigold); outline-offset: 5px; }
-    .mic::before, .mic::after {
-      content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--rec-soft); opacity: 0; z-index: -1;
-    }
-    .record.recording .mic { background: var(--rec); }
-    .record.recording .mic::before { animation: ripple 1.8s ease-out infinite; }
-    .record.recording .mic::after { animation: ripple 1.8s ease-out 0.9s infinite; }
-    @keyframes ripple {
-      0% { transform: scale(1); opacity: 0.9; }
-      100% { transform: scale(1.75); opacity: 0; }
-    }
-    .record-label { font-weight: 600; font-size: 1.1rem; }
-    .dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--rec); vertical-align: 1px; animation: blink 1.1s ease-in-out infinite; }
-    @keyframes blink { 50% { opacity: 0.25; } }
-    .record.busy .mic { background: var(--muted); box-shadow: none; }
-    .status { margin: 14px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.55em; }
-    @media (prefers-reduced-motion: reduce) {
-      .record.recording .mic::before, .record.recording .mic::after { animation: none; opacity: 0.6; transform: scale(1.25); }
-      .dot { animation: none; }
-      .mic { transition: none; }
-    }
-
-    #upload-form {
-      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center;
-      margin: 22px 0 0; padding-top: 20px; border-top: 1px dashed var(--line);
-    }
-    input[type=file] { flex: 1 1 240px; min-width: 0; font: inherit; color: var(--muted); }
-    .btn {
-      display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 20px;
-      background: var(--brand); color: var(--brand-ink); border: 0; border-radius: 12px;
-      font: inherit; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, transform 120ms ease;
-    }
-    .btn:hover { background: #184b33; }
-    .btn:active { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn:focus-visible, .copy:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
-    .hint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.95rem; }
-
-    /* Results */
-    .label {
-      margin: 0 0 6px; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
-    }
-    .result { max-width: 780px; margin: 24px auto 0; padding: 28px 30px; }
-    .result .error { margin: 0; color: var(--error); font-weight: 500; }
-    .text-block + .text-block { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--line); }
-    .text { margin: 0; font-size: 1.25rem; line-height: 1.6; overflow-wrap: anywhere; }
-    .english { font-weight: 500; font-size: 1.45rem; line-height: 1.5; }
-    .row-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .copy {
-      display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px;
-      background: var(--brand-soft); color: var(--brand); border: 0; border-radius: 10px;
-      font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; transition: background-color 150ms ease;
-    }
-    .copy:hover { background: #d5e6da; }
-    .copy svg { width: 16px; height: 16px; }
-    .meta { margin: 18px 0 0; color: var(--muted); font-size: 0.9rem; }
-
-    /* Udhaar book */
-    .book { margin-top: 56px; }
-    .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; margin-bottom: 18px; }
-    .section-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.9rem; letter-spacing: -0.01em; }
-    .section-head p { margin: 0; color: var(--muted); }
-    .book-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 20px; align-items: start; }
-    .panel { padding: 24px 26px; }
-
-    .entry.saved { border-color: #b9d5c2; box-shadow: var(--shadow-lift); }
-    .entry-amount { margin: 4px 0 2px; font-family: var(--serif); font-weight: 400; font-size: 2.4rem; line-height: 1.1; color: var(--brand); font-variant-numeric: tabular-nums; }
-    .entry-name { margin: 0; font-size: 1.3rem; font-weight: 600; }
-    .badge {
-      display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
-      background: var(--marigold-soft); color: #8a5a0b;
-    }
-    .badge.paid { background: var(--brand-soft); color: var(--brand); }
-    .entry dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
-    .entry dt { color: var(--muted); }
-    .entry dd { margin: 0; font-weight: 500; }
-    .entry-note { margin: 14px 0 0; font-size: 0.95rem; color: var(--muted); }
-    .entry-note.warn { color: var(--error); }
-    .empty { margin: 0; color: var(--muted); }
-    .empty strong { color: var(--ink); font-weight: 500; }
-
-    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    th { text-align: left; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0 8px 10px; }
-    td { padding: 12px 8px; border-top: 1px solid var(--line); }
-    th:first-child, td:first-child { padding-left: 0; }
-    th:last-child, td:last-child { padding-right: 0; }
-    .num { text-align: right; white-space: nowrap; }
-    .who { font-weight: 600; }
-    .who small { display: block; font-weight: 400; color: var(--muted); font-size: 0.85rem; }
-    tr.fresh td { background: var(--brand-soft); }
-    tr.fresh td:first-child { box-shadow: inset 3px 0 0 var(--brand); padding-left: 10px; }
-    .owes { font-weight: 700; }
-    .owes.clear { color: var(--brand); font-weight: 500; }
-    tfoot td { border-top: 2px solid var(--ink); font-weight: 700; padding-top: 14px; }
-    tfoot .num { font-family: var(--serif); font-size: 1.3rem; color: var(--brand); }
-
-    footer { margin-top: 48px; text-align: center; color: var(--muted); font-size: 0.9rem; }
-
-    @media (max-width: 760px) {
-      main { padding: 36px 16px 64px; }
-      .book-grid { grid-template-columns: 1fr; }
-      .result, .panel { padding: 22px 20px; }
-      .hide-sm { display: none; }
-      .text { font-size: 1.15rem; }
-      .english { font-size: 1.3rem; }
-    }
-  </style>
-</head>
-<body>
-<main>
-  <header>
-    <h1 class="brand">
-      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>
-      Vaani
-    </h1>
-    <p class="tagline">Speak naturally in Hindi, Marathi, or English. Get clean text, and track shop credit by voice.</p>
-  </header>
+{% extends "base.html" %}
+{% block content %}
 
   {% if missing %}
   <div class="notice" role="status">
@@ -209,6 +16,7 @@
       <span class="record-label" id="record-label">Start recording</span>
     </button>
     <p class="status" id="status" aria-live="polite">Tap to record, tap again to stop. Up to 30 seconds.</p>
+    <p class="soon">More languages coming soon: Tamil, Telugu, Kannada, Punjabi, Gujarati.</p>
 
     <!-- Backup only: shown when the microphone can't be used. Recordings are sent through this same form. -->
     <form method="post" enctype="multipart/form-data" id="upload-form" hidden>
@@ -239,7 +47,14 @@
         </div>
         <p class="text english" id="english">{{ result.english }}</p>
       </div>
-      <p class="meta">{{ result.languages }} · {{ result.providers }}</p>
+      <p class="meta providers">
+        <span>{{ result.languages }}</span>
+        <span>{% for s in result.steps %}{{ s.step }}: {{ s.by }}.{% if not loop.last %} {% endif %}{% endfor %}</span>
+        {% if result.fallbacks %}<span class="badge">Fallback used</span>{% endif %}
+      </p>
+      {% if result.fallbacks %}
+      <p class="meta fallback-note">{% for s in result.fallbacks %}{{ s.first }} didn’t answer, so {{ s.by }} did the {{ s.step|lower }} step.{% if not loop.last %} {% endif %}{% endfor %}</p>
+      {% endif %}
     {% endif %}
   </section>
   {% endif %}
@@ -256,9 +71,13 @@
         {% if entry %}
           <p class="entry-name">{{ entry.name or "Name not heard" }}</p>
           <p class="entry-amount">{% if entry.amount %}₹{{ "{:,.0f}".format(entry.amount) }}{% elif entry.paid_all %}All cleared{% else %}—{% endif %}</p>
-          <span class="badge {% if entry.type == 'paid' %}paid{% endif %}">{{ "Took on credit" if entry.type == "credit" else "Paid back" }}</span>
+          <span class="badge {% if entry.type == 'paid' %}paid{% endif %}">{{ "On udhaar" if entry.type == "credit" else "Paid back" }}</span>
           <dl>
-            <dt>Item</dt><dd>{{ entry.item or "—" }}</dd>
+            {% if entry.type == "credit" %}
+            <dt>Total bill</dt><dd>{% if entry.bill is not none %}₹{{ "{:,.0f}".format(entry.bill) }}{% else %}—{% endif %}</dd>
+            <dt>Paid now</dt><dd>{% if entry.paid_now is not none %}₹{{ "{:,.0f}".format(entry.paid_now) }}{% else %}—{% endif %}</dd>
+            {% endif %}
+            <dt>Items</dt><dd>{{ entry.item or "—" }}</dd>
           </dl>
           <p class="entry-note {% if not result.saved %}warn{% endif %}">{{ result.entry_note }}</p>
         {% elif result and not result.error %}
@@ -273,12 +92,12 @@
         {% if ledger %}
         <table>
           <thead>
-            <tr><th scope="col">Customer</th><th scope="col" class="num hide-sm">Took</th><th scope="col" class="num hide-sm">Paid</th><th scope="col" class="num">Owes now</th></tr>
+            <tr><th scope="col">Customer</th><th scope="col" class="num hide-sm">Took (bills)</th><th scope="col" class="num hide-sm">Paid</th><th scope="col" class="num">Owes now</th></tr>
           </thead>
           <tbody>
             {% for row in ledger %}
             <tr {% if result and result.saved and entry and entry.name == row.name %}class="fresh"{% endif %}>
-              <td class="who">{{ row.name }}<small>{{ row.entries }} {{ "entry" if row.entries == 1 else "entries" }}{% if row.last %} · {{ row.last }}{% endif %}</small></td>
+              <td class="who">{{ row.name }}<small><a class="details" href="{{ url_for('customer', name=row.name) }}">See details<span class="sr-only"> for {{ row.name }}</span></a> · {{ row.entries }} {{ "entry" if row.entries == 1 else "entries" }}</small></td>
               <td class="num hide-sm">₹{{ "{:,.0f}".format(row.took) }}</td>
               <td class="num hide-sm">₹{{ "{:,.0f}".format(row.paid) }}</td>
               <td class="num owes {% if row.owes <= 0 %}clear{% endif %}">{% if row.owes > 0 %}₹{{ "{:,.0f}".format(row.owes) }}{% elif row.owes < 0 %}₹{{ "{:,.0f}".format(-row.owes) }} advance{% else %}Paid up{% endif %}</td>
@@ -296,8 +115,8 @@
     </div>
   </section>
 
-  <footer>Sarvam for listening, Gemini and Groq for English. Your keys, your data.</footer>
-</main>
+{% endblock %}
+{% block scripts %}
 <script>
   (function () {
     var MAX_SECONDS = 30;
@@ -441,5 +260,4 @@
     });
   })();
 </script>
-</body>
-</html>
+{% endblock %}

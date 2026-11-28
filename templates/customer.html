@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · Vaani{% endblock %}
+{% block styles %}
+    .back { display: inline-block; margin-bottom: 16px; }
+    .statement-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 18px; }
+    .statement-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.9rem; }
+    .statement-head .owes-now { margin: 0; font-size: 1.1rem; }
+    .statement-head .owes-now strong { font-family: var(--serif); font-weight: 400; font-size: 1.6rem; color: var(--brand); }
+    .statement td { vertical-align: top; }
+    .statement .date { white-space: nowrap; color: var(--muted); font-size: 0.92rem; }
+    .statement .items { overflow-wrap: anywhere; }
+    .statement .items small { display: block; color: var(--muted); font-size: 0.85rem; }
+    .statement .bal { font-weight: 700; }
+    @media (max-width: 760px) {
+      .statement .date { white-space: normal; }
+    }
+{% endblock %}
+{% block content %}
+  <a class="details back" href="{{ url_for('index') }}">← Back to the udhaar book</a>
+  <section class="card panel" aria-labelledby="customer-title">
+    <div class="statement-head">
+      <h2 id="customer-title">{{ name }}</h2>
+      {% if lines %}
+      <p class="owes-now">{% if totals.owes > 0 %}Owes now <strong>₹{{ "{:,.0f}".format(totals.owes) }}</strong>{% elif totals.owes < 0 %}Advance <strong>₹{{ "{:,.0f}".format(-totals.owes) }}</strong>{% else %}<strong>Paid up</strong>{% endif %}</p>
+      {% endif %}
+    </div>
+    {% if lines %}
+    <table class="statement">
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Items</th>
+          <th scope="col" class="num">Bill</th>
+          <th scope="col" class="num">Paid</th>
+          <th scope="col" class="num hide-sm">Credit</th>
+          <th scope="col" class="num">Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td class="date">{{ line.date }}</td>
+          <td class="items">{% if line.type == "credit" %}{{ line.goods or "—" }}{% else %}Paid back{% endif %}</td>
+          <td class="num">{% if line.bill is not none %}₹{{ "{:,.0f}".format(line.bill) }}{% else %}—{% endif %}</td>
+          <td class="num">₹{{ "{:,.0f}".format(line.paid) }}</td>
+          <td class="num hide-sm">{% if line.credit %}₹{{ "{:,.0f}".format(line.credit) }}{% else %}—{% endif %}</td>
+          <td class="num bal">{% if line.balance < 0 %}₹{{ "{:,.0f}".format(-line.balance) }} adv.{% else %}₹{{ "{:,.0f}".format(line.balance) }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Total</td>
+          <td></td>
+          <td class="num">₹{{ "{:,.0f}".format(totals.bill) }}</td>
+          <td class="num">₹{{ "{:,.0f}".format(totals.paid) }}</td>
+          <td class="hide-sm"></td>
+          <td class="num">{% if totals.owes < 0 %}₹{{ "{:,.0f}".format(-totals.owes) }} adv.{% else %}₹{{ "{:,.0f}".format(totals.owes) }}{% endif %}</td>
+        </tr>
+      </tfoot>
+    </table>
+    {% elif missing %}
+      <p class="empty">API key not set — see README to add your own.</p>
+    {% else %}
+      <p class="empty"><strong>No entries for this name.</strong> Go back and pick a customer from the table.</p>
+    {% endif %}
+  </section>
+{% endblock %}

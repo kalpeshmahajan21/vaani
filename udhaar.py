@@ -20,28 +20,35 @@ HONORIFICS = ("ji", "bhai", "bhau", "seth", "sheth", "tai", "kaka", "saheb", "sa
 
 class Entry(BaseModel):
     name: Optional[str]      # customer name, in English letters
-    amount: Optional[float]  # rupees; empty for "paid everything"
-    item: Optional[str]      # what they took, if said
+    amount: Optional[float]  # credit: the part left on udhaar; paid: money paid back; empty for "paid everything"
+    item: Optional[str]      # everything they took, comma-separated, if said
     type: Optional[Literal["credit", "paid"]]  # credit = took on udhaar, paid = paid back; empty = not an entry
     paid_all: Optional[bool] = None  # true only when they clearly cleared the whole account
+    bill: Optional[float] = None      # credit only: the total bill for what they took
+    paid_now: Optional[float] = None  # credit only: what they paid on the spot
 
 
 ENTRY_PROMPT = (
     "You read one sentence from a small shopkeeper's udhaar (credit) book. "
     "Fill these fields:\n"
     "- name: the customer's name in English letters, or empty if none.\n"
-    "- amount: the rupee amount as a number (paanch sau = 500, दोनशे = 200), or empty if none was said.\n"
-    "- item: what was bought, in English, or empty.\n"
     "- type: 'credit' if the customer took something or money on udhaar (now owes more); "
     "'paid' if the customer paid money back or cleared the account; "
     "empty if the sentence is not a credit or payment entry at all.\n"
+    "- item: everything that was bought, in English, separated by commas, or empty.\n"
+    "- bill: for a 'credit' entry, the total bill / price of everything taken, as a number, "
+    "or empty if no total was said.\n"
+    "- paid_now: for a 'credit' entry, the money paid on the spot, as a number; 0 if they clearly "
+    "paid nothing; empty if not said.\n"
+    "- amount: for a 'credit' entry, only the part still unpaid (left on udhaar); "
+    "for a 'paid' entry, the money paid back. Empty if none was said.\n"
     "- paid_all: true only if the customer clearly paid back everything they owed "
     "(सगळे पैसे दिले, poora hisaab clear); otherwise false.\n"
-    "If the customer bought something and paid part of the price on the spot, it is one 'credit' "
-    "entry and amount is only the part still unpaid: the amount said to be left on udhaar, or else "
-    "the price minus what was paid now (300 ka liya, 100 diye = 200). Never the full price.\n"
+    "Numbers are rupees: paanch sau = 500, दोनशे = 200, barah sau sattar = 1270.\n"
+    "Example: '1270 ka saaman liya, 600 diye' -> type credit, bill 1270, paid_now 600, amount 670.\n"
     "Do not guess missing values; leave them empty.\n\n"
 )
+MONEY_FIELDS = ("amount", "bill", "paid_now")
 
 
 def extract_entry(original, english):
@@ -66,8 +73,8 @@ def extract_entry(original, english):
             model=vaani.GROQ_MODEL,
             response_format={"type": "json_object"},
             messages=[{"role": "user", "content": ENTRY_PROMPT
-                       + "Reply with only a JSON object with keys name, amount, item, type, "
-                       "paid_all (use null for empty).\n\n" + text}],
+                       + "Reply with only a JSON object with keys name, type, item, bill, paid_now, "
+                       "amount, paid_all (use null for empty).\n\n" + text}],
         ).choices[0].message.content
     return parse_entry(reply)
 
@@ -78,25 +85,49 @@ def parse_entry(reply):
         data = json.loads(reply or "{}")
     except json.JSONDecodeError:
         return Entry(name=None, amount=None, item=None, type=None)
-    data = {key: data.get(key) or None for key in ("name", "amount", "item", "type", "paid_all")}
+    data = {key: data.get(key) or None for key in ("name", "item", "type", "paid_all")} | {
+        key: data.get(key) for key in MONEY_FIELDS}  # keep a real 0 (e.g. "paid nothing")
     if isinstance(data["paid_all"], str):
         data["paid_all"] = data["paid_all"].strip().lower() == "true"
     if isinstance(data["type"], str):
         data["type"] = data["type"].strip().lower()
         if data["type"] not in ("credit", "paid"):
             data["type"] = None
-    if isinstance(data["amount"], str):
-        data["amount"] = data["amount"].replace(",", "").replace("₹", "").replace("Rs", "").strip() or None
+    for key in MONEY_FIELDS:
+        if isinstance(data[key], str):
+            data[key] = data[key].replace(",", "").replace("₹", "").replace("Rs", "").strip() or None
     try:
         entry = Entry(**data)
     except ValidationError:
-        # Something (usually the amount) couldn't be read. Never guess with money:
-        # keep the name and type but no amount and no "paid everything", so it isn't saved.
+        # Something (usually an amount) couldn't be read. Never guess with money:
+        # keep the name and type but no amounts and no "paid everything", so it isn't saved.
         entry = Entry(name=data["name"] if isinstance(data["name"], str) else None,
                       amount=None, item=None,
                       type=data["type"] if data["type"] in ("credit", "paid") else None)
-    if entry.amount is not None and entry.amount <= 0:
-        entry.amount = None
+    return settle_amounts(entry)
+
+
+def settle_amounts(entry):
+    # Make bill, paid now and credit agree. Only plain subtraction, never a guess:
+    # bill 1270, paid 600 -> credit 670. Anything that doesn't add up leaves the credit empty (not saved).
+    if entry.type != "credit":
+        entry.bill = entry.paid_now = None
+        if entry.amount is not None and entry.amount <= 0:
+            entry.amount = None
+        return entry
+    bill, paid, credit = entry.bill, entry.paid_now, entry.amount
+    if bill is not None and paid is not None:
+        credit = bill - paid
+    elif bill is not None and credit is not None:
+        paid = bill - credit
+    elif bill is not None:
+        paid, credit = 0.0, bill  # a bill with nothing said about paying: all of it on udhaar
+    elif credit is not None:
+        paid = paid or 0.0
+        bill = credit + paid
+    if any(value is not None and value < 0 for value in (bill, paid, credit)):
+        bill = paid = credit = None
+    entry.bill, entry.paid_now, entry.amount = bill, paid, credit
     return entry
 
 
@@ -134,7 +165,9 @@ def save_entry(entry, original):
     ledger.append({
         "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "name": name,
-        "amount": entry.amount,
+        "amount": entry.amount,      # credit: left on udhaar; paid: money paid back
+        "bill": entry.bill,          # credit only: total bill
+        "paid_now": entry.paid_now,  # credit only: paid on the spot
         "item": entry.item,
         "type": entry.type,
         "said": original,
@@ -205,6 +238,8 @@ def entry_problem(entry):
         return "This doesn't look like an udhaar entry (no customer or no credit/payment). Nothing saved."
     if entry.type == "credit" and entry.amount is None:
         return "I heard a credit entry but no amount. Nothing saved; please say it again with the amount."
+    if entry.type == "credit" and entry.amount == 0:
+        return "The whole bill was paid on the spot, so nothing is on udhaar. Nothing saved."
     if entry.type == "paid" and entry.amount is None and not entry.paid_all:
         return ("I heard a payment but no amount, and not that everything was paid. "
                 "Nothing saved; please say it again with the amount.")

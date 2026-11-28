@@ -6,6 +6,7 @@ Run locally:  python app.py   then open http://localhost:3000
 import os
 import subprocess
 import tempfile
+from datetime import datetime
 
 from dotenv import load_dotenv
 from flask import Flask, render_template, request
@@ -62,23 +63,46 @@ def to_wav(upload):
             return file.read()
 
 
-def ledger_rows(udhaar):
-    # One row per customer: what they took, what they paid back, and what they owe now.
-    book = udhaar.load_ledger()
-    owed = udhaar.balances(book)
-    rows = {name: {"name": name, "took": 0.0, "paid": 0.0, "owes": amount, "entries": 0, "last": ""}
-            for name, amount in owed.items()}
-    for line in book:
-        row = rows[line["name"]]
-        row["entries"] += 1
-        row["last"] = line.get("item") or row["last"]
-        if line["type"] == "credit":
-            row["took"] += line["amount"] or 0
+def show_date(stamp):
+    try:
+        return datetime.strptime(stamp, "%Y-%m-%d %H:%M").strftime("%d %b %Y, %H:%M")
+    except (TypeError, ValueError):
+        return stamp or "—"
+
+
+def statement(book):
+    # Every entry with its bill, paid, credit and the customer's balance after it, grouped by customer.
+    # Same rules as udhaar.balances(): credit adds, a payment subtracts, "paid everything" clears.
+    # Entries saved before bills were recorded count their credit as the bill, with nothing paid.
+    customers = {}
+    for row in book:
+        lines = customers.setdefault(row["name"], [])
+        before = lines[-1]["balance"] if lines else 0.0
+        if row["type"] == "credit":
+            credit = row["amount"] or 0.0
+            paid = row.get("paid_now") or 0.0
+            bill = row["bill"] if row.get("bill") is not None else credit + paid
+            balance = before + credit
         else:
-            row["paid"] += line["amount"] if line["amount"] is not None else max(row["took"] - row["paid"], 0)
-    ordered = sorted(rows.values(), key=lambda row: -row["owes"])
-    total = sum(max(row["owes"], 0) for row in ordered)
-    return ordered, total
+            credit, bill = 0.0, None
+            paid = row["amount"] if row["amount"] is not None else max(before, 0.0)
+            balance = before - row["amount"] if row["amount"] is not None else 0.0
+        lines.append({"date": show_date(row.get("time")), "type": row["type"], "goods": row.get("item"),
+                      "bill": bill, "paid": paid, "credit": credit, "balance": balance,
+                      "said": row.get("said")})
+    return customers
+
+
+def ledger_rows(udhaar):
+    # One short row per customer for the home page: total bills, total paid, and what they owe now.
+    rows = []
+    for name, lines in statement(udhaar.load_ledger()).items():
+        rows.append({"name": name, "entries": len(lines), "owes": lines[-1]["balance"],
+                     "took": sum(line["bill"] or 0 for line in lines),
+                     "paid": sum(line["paid"] for line in lines)})
+    rows.sort(key=lambda row: -row["owes"])
+    total = sum(max(row["owes"], 0) for row in rows)
+    return rows, total
 
 
 def process(upload):
@@ -97,8 +121,14 @@ def process(upload):
         "original": original,
         "english": english,
         "languages": ", ".join(languages),
-        "providers": f"transcript by {heard_by}, English by {english_by}",
+        # Who did each step. Sarvam is first choice for speech, Gemini for English;
+        # anything else means that step fell back to its backup.
+        "steps": [
+            {"step": "Speech", "by": heard_by, "first": "Sarvam"},
+            {"step": "English", "by": english_by, "first": "Gemini"},
+        ],
     }
+    result["fallbacks"] = [step for step in result["steps"] if step["by"] != step["first"]]
 
     entry = udhaar.extract_entry(original, english)
     if entry.type is not None:  # it looks like a shop transaction
@@ -137,6 +167,22 @@ def index():
         ledger, total = ledger_rows(udhaar)
     return render_template("index.html", missing=missing, result=result,
                            ledger=ledger, total=total)
+
+
+@app.route("/customer/<path:name>")
+def customer(name):
+    # One customer's entries, oldest first, with the running balance after each one.
+    missing = missing_keys()
+    lines = []
+    if not missing:
+        _, udhaar = pipeline()
+        lines = statement(udhaar.load_ledger()).get(name, [])
+    if not lines:
+        return render_template("customer.html", name=name, lines=[], missing=missing), 404
+    totals = {"bill": sum(line["bill"] or 0 for line in lines),
+              "paid": sum(line["paid"] for line in lines),
+              "owes": lines[-1]["balance"]}
+    return render_template("customer.html", name=name, lines=lines, totals=totals, missing=missing)
 
 
 if __name__ == "__main__":
