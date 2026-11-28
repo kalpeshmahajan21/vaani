@@ -10,6 +10,7 @@ so the text still lands in the window you were typing in. Windows only.
 """
 import ctypes
 import math
+import os
 import time
 from ctypes import wintypes
 
@@ -45,6 +46,12 @@ for name, args, result in [
     function = getattr(gdi32, name)
     function.argtypes, function.restype = args, result
 kernel32.GetModuleHandleW.argtypes, kernel32.GetModuleHandleW.restype = [wintypes.LPCWSTR], H
+gdi32.AddFontResourceExW.argtypes, gdi32.AddFontResourceExW.restype = [wintypes.LPCWSTR, wintypes.DWORD, H], ctypes.c_int
+
+# The web app's heading font, Lora Bold (fonts/, SIL Open Font License). Loaded for this program
+# only, nothing is installed. If the file is missing, Windows' own Segoe UI is used.
+FONT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "Lora-Bold.ttf")
+FONT_FACE = "Lora" if os.path.exists(FONT_FILE) and gdi32.AddFontResourceExW(FONT_FILE, 0x10, None) else "Segoe UI"
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -89,6 +96,11 @@ FOREST = np.array([0.071, 0.306, 0.192], np.float32)    # #124e31, a step lighte
 PINE = np.array([0.090, 0.271, 0.180], np.float32)      # #17452e, the back ribbon
 CREAM = np.array([0.965, 0.902, 0.800], np.float32)     # #f6e6cc, the logo wave
 MINT = np.array([0.620, 0.890, 0.730], np.float32)      # #9ee3ba, the moving shine
+FRONT_DARK = np.array([0.016, 0.110, 0.067], np.float32)   # #041c11, the shaded underside
+FRONT_LIGHT = np.array([0.204, 0.580, 0.380], np.float32)  # #349461, where the light falls
+BACK_DARK = np.array([0.012, 0.075, 0.047], np.float32)
+BACK_LIGHT = np.array([0.090, 0.330, 0.210], np.float32)
+GLOSS = np.array([0.900, 0.980, 0.920], np.float32)        # the glassy highlight
 
 # The logo's wave outline, measured from static/favicon.svg: one ribbon, mirrored top and bottom,
 # a tall bump in the middle, a medium bump each side, a small bump near each end.
@@ -116,6 +128,17 @@ def over(planes, colour, alpha):
         plane = planes[channel]
         plane *= keep
         plane += alpha * colour[channel]
+    planes[3] *= keep
+    planes[3] += alpha
+
+
+def paint(planes, colours, alpha):
+    # Like over(), but the colour changes per pixel: colours is (3, h, w).
+    keep = 1.0 - alpha
+    for channel in range(3):
+        plane = planes[channel]
+        plane *= keep
+        plane += alpha * colours[channel]
     planes[3] *= keep
     planes[3] += alpha
 
@@ -152,6 +175,11 @@ class Overlay:
 
     def message(self, text, seconds=2.6):
         self._show("message", text, seconds)
+
+    def hide(self):
+        # Fade away now, keeping what is on screen while it fades.
+        if self.visible:
+            self.hide_at = time.perf_counter()
 
     def close(self):
         user32.ShowWindow(self.hwnd, 0)
@@ -268,7 +296,7 @@ class Overlay:
         back = rest * 0.9 + tall * 1.07 * logo_wave(u, self._bounce(t, 1.7))
         front = rest + tall * logo_wave(u, self._bounce(t, 0.0))
         reach = np.maximum(back, front)
-        glow = 6 * s
+        glow = 10 * s
         # Only draw where something is: the tall box around the ribbon, thin bands for the line.
         moving = np.nonzero(reach > 1.6 * s)[0]
         boxes = []
@@ -287,29 +315,34 @@ class Overlay:
                                 back[left:right], front[left:right], fade[left:right], x[left:right], t)
 
     def _draw_wave_box(self, box, top, centre_y, s, back, front, fade, x, t):
-        dy = np.abs(np.arange(top, top + box.shape[1], dtype=np.float32)[:, None] + 0.5 - np.float32(centre_y))
+        rows = np.arange(top, top + box.shape[1], dtype=np.float32)[:, None] + 0.5 - np.float32(centre_y)
         fade = fade[None, :]
-        # A soft dark shadow lifts the ribbon off light windows.
-        outside = np.maximum(dy - front[None, :], 0.0)
-        over(box, INK, 0.10 * np.exp(-(outside / (4 * s)) ** 2) * (outside > 0) * fade)
-        # The back ribbon: the same logo shape, a little taller and out of step, softer green.
-        over(box, PINE, np.clip(back[None, :] - dy + 0.5, 0.0, 1.0) * 0.6 * fade)
-        # The front ribbon: the logo's deep green, a touch lighter along the middle.
-        inside = np.clip(front[None, :] - dy + 0.5, 0.0, 1.0)
-        middle = np.clip(1.0 - dy / (front[None, :] + 0.5), 0.0, 1.0) ** 2
-        over(box, INK, inside * 0.9 * fade)
-        over(box, FOREST, inside * middle * 0.7 * fade)
-        # A fine beige edge, like the hairline on the pill, so it still reads on dark windows.
-        over(box, CREAM, np.clip(1.0 - np.abs(dy - front[None, :] + 0.4), 0.0, 1.0) * 0.4 * fade)
-        # A soft shine that glides along the ribbon every couple of seconds, and a few tiny glints
-        # on its edge that twinkle in and out: a little sparkle, never a glare.
+        # The ribbon floats: a soft shadow a few pixels below it.
+        drop = np.abs(rows - 4 * s) - front[None, :]
+        over(box, INK, 0.16 * np.exp(-(np.maximum(drop, 0.0) / (5 * s)) ** 2) * fade)
+        # Behind: a second, darker ribbon, slightly out of step, for depth.
         width = float(self.size[0])
-        sweep = (t * 0.42) % 1.6 - 0.3                      # -0.3 .. 1.3 across the strip
-        shine = np.exp(-((x / width - sweep) / 0.07) ** 2)[None, :]
-        over(box, MINT, inside * middle * shine * 0.45 * fade)
-        glints = np.maximum(0.0, np.sin(x * 0.11 / s + np.sin(x * 0.023) * 3) ** 24
-                            * np.sin(t * 2.6 + x * 0.05) ** 2)[None, :]
-        over(box, CREAM, np.clip(1.0 - np.abs(dy - front[None, :] + 0.6), 0.0, 1.0) * glints * 0.7 * fade)
+        sweep = (t * 0.42) % 1.6 - 0.3                     # the shine glides across every ~4 s
+        shine = 0.55 + 0.45 * np.exp(-((x / width - sweep) / 0.08) ** 2)[None, :]
+        self._tube(box, rows, back[None, :], BACK_DARK, BACK_LIGHT, 0.75 * fade, shine * 0.35)
+        # In front: the logo's ribbon as a glossy tube, lit from above.
+        self._tube(box, rows, front[None, :], FRONT_DARK, FRONT_LIGHT, fade, shine)
+
+    def _tube(self, box, rows, half, dark, light, alpha, gloss):
+        # Shade the ribbon like a rounded, glassy tube: lit on top, deep green underneath, a bright
+        # highlight along the upper edge and a faint mint rim below. This is what makes it look 3D.
+        inside = np.clip(half - np.abs(rows) + 0.5, 0.0, 1.0)
+        if float(inside.max()) <= 0.0:
+            return
+        n = np.clip(rows / (half + 0.5), -1.0, 1.0)        # -1 at the top edge, +1 at the bottom
+        facing = np.sqrt(1.0 - n * n)                       # 1 where the tube faces you
+        lit = np.clip(-0.55 * n + 0.83 * facing, 0.0, 1.0)  # light from above and in front
+        colour = dark[:, None, None] + (light - dark)[:, None, None] * lit[None] ** 1.4
+        paint(box, colour, inside * alpha)
+        highlight = np.clip(-0.29 * n + 0.96 * facing, 0.0, 1.0) ** 36 * (n < 0.2)
+        over(box, GLOSS, inside * highlight * 0.85 * gloss * alpha)
+        rim = (1.0 - facing) ** 3 * (n > 0)
+        over(box, MINT, inside * rim * 0.35 * alpha)
 
     def _text_mask(self, text, pixels):
         # Windows draws the words (smooth, grey-scale edges); we use them as a stencil.
@@ -318,7 +351,7 @@ class Overlay:
             return self.text_cache[key]
         max_width = int(self.size[0] - 90 * self.scale)
         dc = gdi32.CreateCompatibleDC(self.screen_dc)
-        font = gdi32.CreateFontW(-pixels, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 4, 0, "Segoe UI")  # 4: grey-scale smoothing
+        font = gdi32.CreateFontW(-pixels, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, FONT_FACE)  # 4: grey-scale smoothing
         gdi32.SelectObject(dc, font)
         rect = wintypes.RECT(0, 0, max_width, pixels * 2)
         flags = 0x20 | 0x800 | 0x8000  # single line, no & prefix, … at the end if too long
@@ -345,7 +378,7 @@ class Overlay:
         if not self.text:
             return
         width, height = self.size
-        mask = self._text_mask(self.text, int(13.5 * s))
+        mask = self._text_mask(self.text, int(14.5 * s))
         glyph_w, pad, gap = 22 * s, 13 * s, 8 * s
         pill_w = min(width - 8 * s, pad * 2 + glyph_w + gap + mask.shape[1])
         pill_h = 34 * s

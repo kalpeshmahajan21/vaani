@@ -412,14 +412,17 @@ class App:
         try:
             note, english, window = self.results.get_nowait()
             self.busy = False
+            print(note)
             if english:
                 try:
                     set_clipboard(english)
                     paste_into(window)
+                    self.overlay.hide()  # the English appearing is the sign it worked: nothing extra on screen
                 except OSError as error:
-                    note = str(error)
-            self.toast(note, 3.2)
-            print(note)
+                    self.toast(str(error), 3.2)
+                    print(error)
+            else:
+                self.toast(note, 3.2)  # udhaar "Saved: …", or what went wrong
         except queue.Empty:
             pass
         self.root.after(POLL_MS, self.tick)
@@ -495,8 +498,8 @@ def run_demo():
     started = time.time()
     steps = [(0.0, lambda: (chime(), view.listen("Listening…"))),
              (5.2, lambda: view.think("Writing English…")),
-             (7.6, lambda: view.message("Pasted (demo: nothing was typed)", 2.6)),
-             (11.0, root.quit)]
+             (7.6, view.hide),
+             (9.0, root.quit)]
     for at, action in steps:
         root.after(int(at * 1000), action)
 
@@ -536,7 +539,7 @@ def main():
     parser.add_argument("--log-keys", action="store_true",
                         help="print every key press and release (to find a key problem)")
     parser.add_argument("--demo", action="store_true",
-                        help="show the waves for 11 seconds; records and pastes nothing")
+                        help="show the waves for 9 seconds; records and pastes nothing")
     parser.add_argument("--fake-mic", metavar="WAV", help=argparse.SUPPRESS)  # testing without speaking
     args = parser.parse_args()
     if sys.platform != "win32":
