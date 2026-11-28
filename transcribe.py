@@ -30,7 +30,7 @@ LANGUAGE_NAMES = {
     "ta-IN": "Tamil", "kn-IN": "Kannada", "ml-IN": "Malayalam", "gu-IN": "Gujarati",
     "bn-IN": "Bengali", "pa-IN": "Punjabi", "ur-IN": "Urdu",
 }
-NAMES_HINT = "Raj Shamani, Samarth, Shivam, Samiksha"  # names/terms that may come up; "" turns it off
+NAMES_HINT = ""  # names/terms that may come up, e.g. "Name One, Name Two"; "" turns it off
 TRIES = 3
 WAIT_SECONDS = 5
 ROUNDS = 5
