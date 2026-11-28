@@ -1,0 +1,10 @@
+# Packages for the desktop hotkey only (hotkey.py, transcribe.py, udhaar.py on Windows).
+# Not used by the Docker web app, which has its own requirements.txt.
+# Install:  python -m pip install -r requirements-hotkey.txt
+google-genai==2.33.0
+sarvamai==0.1.49
+openai==3.38.0
+python-dotenv==1.0.1
+pydantic==2.14.1
+numpy==2.4.6
+sounddevice==0.5.6

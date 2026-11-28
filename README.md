@@ -83,11 +83,24 @@ python app.py
 
 ### Hotkeys on Windows (no browser)
 Type by voice in any app: Notepad, WhatsApp Desktop, Word, a browser. Runs on your own PC, not in Docker.
-Needs Python 3.12+, the packages from `requirements.txt`, and your keys in `.env`.
+Needs Python 3.12+ and your keys in `.env`.
+
+**Easiest:** double-click `start-hotkey.bat`. The first time, it installs the packages from `requirements-hotkey.txt` (the hotkey's own list, separate from Docker's). Then it starts the hotkey.
+
+Or from a terminal:
 
 ```
+python -m pip install -r requirements-hotkey.txt
 python hotkey.py
 ```
+
+At start it prints `Vaani hotkey running. Hold <key> to speak.`, plus one `[hotkey] … is ready.` line per key.
+
+If you have more than one Python, run `python --version`. The packages must be installed for that same Python: `python hotkey.py` with packages installed for another Python stops at once with `No module named 'numpy'`.
+
+Checks when something doesn't work:
+- `python hotkey.py --test` records 3 seconds and shows the microphone's name, the file size, the transcript and the English. It pastes nothing.
+- `python hotkey.py --log-keys` prints every key press and release in the window, only on screen and never saved. Use it to see whether your key combination reaches Vaani at all.
 
 Keep that window open, then:
 - **Hold Ctrl+Alt+Space**, speak, let go: the clean English is pasted where you are typing, and is also on the clipboard.
@@ -96,7 +109,7 @@ Keep that window open, then:
 A beep and a small note in the corner show when recording starts and stops. Up to 30 seconds per recording.
 It uses the same fallback chain and the same customer-name hint as the web page.
 
-If another program already uses Ctrl+Alt+Space, Vaani says so when it starts and uses **Ctrl+Shift+Space** instead.
+If another program already uses Ctrl+Alt+Space, Vaani says so when it starts and uses **Ctrl+Shift+Space** instead, then **F9** if that is taken too. Windows does not say which program holds a key. You can also pick F9 yourself: `python hotkey.py --text-key f9`.
 To pick your own keys: `python hotkey.py --text-key "ctrl+shift+d" --udhaar-key "ctrl+shift+u"`.
 
 ## Provider fallback

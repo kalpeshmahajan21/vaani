@@ -48,6 +48,8 @@
   .chip { display: inline-block; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-weight: 500; }
   .chip.soon-chip { border-style: dashed; color: var(--muted); background: transparent; }
   .langs + .langs { margin-top: 10px; padding-top: 0; border-top: 0; }
+  .desktop-note { margin: 14px 0 0; text-align: center; color: var(--muted); font-size: 0.85rem; }
+  .desktop-note code { font-size: 0.85em; padding: 1px 5px; border-radius: 4px; background: var(--line); color: inherit; }
 
   /* Result */
   .result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; }
@@ -141,6 +143,8 @@
 
     <p class="langs"><span class="lead">Works now:</span> <span class="chip">Hindi</span> <span class="chip">Marathi</span> <span class="chip">English</span> <span class="chip">Hinglish</span></p>
     <p class="langs"><span class="lead">Coming soon:</span> <span class="chip soon-chip">Tamil</span> <span class="chip soon-chip">Telugu</span> <span class="chip soon-chip">Kannada</span> <span class="chip soon-chip">Punjabi</span> <span class="chip soon-chip">Gujarati</span></p>
+
+    <p class="desktop-note">Desktop hotkey: run <code>start-hotkey.bat</code> (see README).</p>
 
     <!-- Backup only: shown when the microphone can't be used. -->
     <form method="post" enctype="multipart/form-data" id="upload-form" hidden>
