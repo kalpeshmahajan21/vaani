@@ -63,10 +63,22 @@ def to_wav(upload):
 
 
 def ledger_rows(udhaar):
-    owed = udhaar.balances(udhaar.load_ledger())
-    rows = sorted(owed.items(), key=lambda pair: -pair[1])
-    total = sum(max(amount, 0) for amount in owed.values())
-    return rows, total
+    # One row per customer: what they took, what they paid back, and what they owe now.
+    book = udhaar.load_ledger()
+    owed = udhaar.balances(book)
+    rows = {name: {"name": name, "took": 0.0, "paid": 0.0, "owes": amount, "entries": 0, "last": ""}
+            for name, amount in owed.items()}
+    for line in book:
+        row = rows[line["name"]]
+        row["entries"] += 1
+        row["last"] = line.get("item") or row["last"]
+        if line["type"] == "credit":
+            row["took"] += line["amount"] or 0
+        else:
+            row["paid"] += line["amount"] if line["amount"] is not None else max(row["took"] - row["paid"], 0)
+    ordered = sorted(rows.values(), key=lambda row: -row["owes"])
+    total = sum(max(row["owes"], 0) for row in ordered)
+    return ordered, total
 
 
 def process(upload):
@@ -96,8 +108,9 @@ def process(upload):
             result["entry_note"] = problem
         else:
             name = udhaar.save_entry(entry, original)
+            result["entry"]["name"] = name
             result["entry_note"] = f"Saved for {name}."
-        result["ledger"], result["total"] = ledger_rows(udhaar)
+            result["saved"] = True
     return result
 
 
@@ -118,8 +131,8 @@ def index():
                 app.logger.exception("Processing failed")
                 result = {"error": (message or "Something went wrong while processing that clip. "
                                     "Check that your API keys are valid, then try again.").strip()}
-    ledger, total = (None, None)
-    if not missing and result is None:
+    ledger, total = ([], 0)
+    if not missing:  # the credit book is always shown, after any recording or none
         _, udhaar = pipeline()
         ledger, total = ledger_rows(udhaar)
     return render_template("index.html", missing=missing, result=result,
