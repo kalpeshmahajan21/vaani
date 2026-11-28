@@ -29,13 +29,19 @@ Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/M
 3. Open http://localhost:3000. Click **Start recording**, speak (up to 30 seconds), click **Stop recording**.
    If the browser can't use the microphone, an upload box appears instead.
 
+### Pages
+The left sidebar (a top bar on a phone) has four pages:
+- **Voice**: the mic. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows the detected language and two cards, Original and English, each with Copy.
+- **Udhaar book** (`/book`): who owes what. Click a name for the full statement.
+- **History** and **Keys**: below.
+
 ### Keys panel (no .env needed)
-Open **Keys** (link at the bottom of the page) and paste your Sarvam, Gemini and Groq keys.
+Open **Keys** in the sidebar and paste your Sarvam, Gemini and Groq keys.
 They stay in your browser (localStorage) and are sent with each recording. The server uses them for that one request only and never saves or logs them.
 They are shown masked (only the last 4 characters), and **Clear** removes them. A key saved here is used instead of the one in `.env`.
 
 ### History
-Open **History** (link at the bottom of the page) to see your last 50 results: time, original text, English text and which services did each step, with Copy buttons.
+Open **History** in the sidebar to see your last 50 results: time, original text, English text and which services did each step, with Copy buttons.
 History is stored only in your browser (localStorage), never on the server or in any file. **Clear history** deletes it.
 
 ### With no keys

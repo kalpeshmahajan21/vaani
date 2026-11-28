@@ -1,0 +1,65 @@
+{# One finished result. Rendered inside the Voice page, and sent as HTML at the end of a live /process stream. #}
+{% if result.error %}
+  <section class="card result-error" role="alert">
+    <p class="error">{{ result.error }}</p>
+  </section>
+{% else %}
+  <div class="result-meta">
+    {% for language in (result.language_list or [result.languages]) %}
+    <span class="lang-badge"><span class="sr-only">Detected language: </span>{{ language }}</span>
+    {% endfor %}
+    <span class="providers">{% for s in result.steps %}{{ s.step }}: {{ s.by }}.{% if not loop.last %} {% endif %}{% endfor %}</span>
+    {% if result.fallbacks %}<span class="badge">Fallback used</span>{% endif %}
+  </div>
+  <div class="result-grid">
+    <article class="card result-card" aria-labelledby="original-label">
+      <div class="row-head">
+        <p class="label" id="original-label">Original</p>
+        <button type="button" class="copy" data-copy="original-text" aria-label="Copy original text">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+      <p class="text" lang="mul" id="original-text">{{ result.original }}</p>
+    </article>
+    <article class="card result-card is-english" aria-labelledby="english-label">
+      <div class="row-head">
+        <p class="label" id="english-label">English</p>
+        <button type="button" class="copy" id="copy" data-copy="english" aria-label="Copy English text">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+          <span>Copy</span>
+        </button>
+      </div>
+      <p class="text english" id="english">{{ result.english }}</p>
+    </article>
+  </div>
+  {% if result.fallbacks %}
+  <p class="meta fallback-note">{% for s in result.fallbacks %}{{ s.first }} didn’t answer, so {{ s.by }} did the {{ s.step|lower }} step.{% if not loop.last %} {% endif %}{% endfor %}</p>
+  {% endif %}
+  {# For the History page: this browser saves the result in its own storage, never the server. #}
+  <script type="application/json" id="result-data">{{ {"id": result.id, "original": result.original, "english": result.english, "languages": result.languages, "steps": result.steps}|tojson }}</script>
+
+  {% set entry = result.entry %}
+  {% if entry %}
+  <article class="card entry-strip {% if result.saved %}saved{% endif %}" aria-label="Udhaar entry">
+    <div class="entry-main">
+      <p class="label">Udhaar entry</p>
+      <p class="entry-name">{{ entry.name or "Name not heard" }}
+        <span class="badge {% if entry.type == 'paid' %}paid{% endif %}">{{ "On udhaar" if entry.type == "credit" else "Paid back" }}</span>
+      </p>
+      <p class="entry-amount">{% if entry.amount %}₹{{ "{:,.0f}".format(entry.amount) }}{% elif entry.paid_all %}All cleared{% else %}—{% endif %}</p>
+    </div>
+    <dl>
+      {% if entry.type == "credit" %}
+      <dt>Total bill</dt><dd>{% if entry.bill is not none %}₹{{ "{:,.0f}".format(entry.bill) }}{% else %}—{% endif %}</dd>
+      <dt>Paid now</dt><dd>{% if entry.paid_now is not none %}₹{{ "{:,.0f}".format(entry.paid_now) }}{% else %}—{% endif %}</dd>
+      {% endif %}
+      <dt>Items</dt><dd>{{ entry.item or "—" }}</dd>
+    </dl>
+    <p class="entry-note {% if not result.saved %}warn{% endif %}">{{ result.entry_note }}
+      {% if result.saved %}<a class="details" href="{{ url_for('book') }}">Open the udhaar book</a>{% endif %}</p>
+  </article>
+  {% elif result.entry_note %}
+  <p class="meta">{{ result.entry_note }}</p>
+  {% endif %}
+{% endif %}

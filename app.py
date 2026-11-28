@@ -3,15 +3,18 @@
 Reuses the existing pipeline in transcribe.py (Sarvam -> Gemini -> Groq) and udhaar.py.
 Run locally:  python app.py   then open http://localhost:3000
 """
+import json
 import os
+import queue
 import subprocess
 import tempfile
+import threading
 import traceback
 import uuid
 from datetime import datetime
 
 from dotenv import load_dotenv
-from flask import Flask, render_template, request
+from flask import Flask, Response, render_template, request, stream_with_context
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(FOLDER, ".env"))
@@ -65,12 +68,14 @@ def pipeline():
     return _pipeline
 
 
-def to_wav(upload):
+def to_wav(audio):
     # Any audio the browser sends (wav, mp3, m4a, ogg, webm...) -> 16 kHz mono WAV, max 30 seconds.
+    # audio: the raw bytes of the upload.
     with tempfile.TemporaryDirectory() as folder:
         source = os.path.join(folder, "upload")
         target = os.path.join(folder, "clip.wav")
-        upload.save(source)
+        with open(source, "wb") as file:
+            file.write(audio)
         result = subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", source, "-t", str(MAX_SECONDS),
              "-ac", "1", "-ar", "16000", "-f", "wav", target],
@@ -124,23 +129,34 @@ def ledger_rows(udhaar):
     return rows, total
 
 
-def process(upload):
+def no_progress(step, **info):
+    pass
+
+
+def process(audio, progress=no_progress):
+    # The whole pipeline for one clip. progress(step, **info) is called as each real step
+    # finishes ("detect", "transcribe", "english"), so the page can show live progress.
     transcribe, udhaar = pipeline()
-    wav_bytes = to_wav(upload)
+    wav_bytes = to_wav(audio)
     if wav_bytes is None:
-        return {"error": "Couldn't read that file as audio. Try a WAV, MP3 or M4A voice clip."}
+        return {"error": "Couldn't read that file as audio. Try a WAV, MP3 or M4A voice clip.",
+                "failed": "detect"}
     if transcribe.is_silent(wav_bytes):
-        return {"error": "I didn't hear anything in that clip. Please try another one."}
+        return {"error": "I didn't hear anything in that clip. Please try another one.", "failed": "detect"}
+    progress("detect")
 
     names = udhaar.book_names()  # customer names from the local book, as a hint for speech
     original, languages, heard_by = transcribe.get_transcript(wav_bytes, names)
     if not original:
-        return {"error": "I didn't hear any words in that clip. Please try another one."}
+        return {"error": "I didn't hear any words in that clip. Please try another one.", "failed": "transcribe"}
+    progress("transcribe", by=heard_by, languages=languages)
     english, english_by = transcribe.to_simple_english(original, names)
+    progress("english", by=english_by)
     result = {
         "original": original,
         "english": english,
         "languages": ", ".join(languages),
+        "language_list": languages,
         # Who did each step. Sarvam is first choice for speech, Gemini for English;
         # anything else means that step fell back to its backup.
         "steps": [
@@ -182,37 +198,82 @@ def index():
         if not upload or not upload.filename:
             result = {"error": "Please choose an audio file first."}
         else:
-            transcribe, _ = pipeline()
-            try:
-                with transcribe.using_keys(sent):
-                    result = process(upload)
-            except Exception as error:  # a web page must never crash on one bad request
-                if isinstance(error, transcribe.PROVIDER_ERRORS):
-                    # Never show raw provider errors; one friendly line instead.
-                    app.logger.warning("All providers failed: %s", type(error).__name__)
-                    result = {"error": transcribe.ALL_BUSY_MESSAGE}
-                else:
-                    # Where it failed, but not the error text: library messages can quote part of a key.
-                    where = "".join(traceback.format_tb(error.__traceback__)[-3:])
-                    app.logger.error("Processing failed: %s\n%s", type(error).__name__, where)
-                    result = {"error": "Something went wrong while processing that clip. Please try again."}
-    _, udhaar = pipeline()  # the credit book is local, so it shows with or without keys
+            result = run_safely(upload.read(), sent)
+    return render_template("index.html", missing=missing, result=result, page="voice")
+
+
+def run_safely(audio, sent, progress=no_progress):
+    # process(), but a web page must never crash on one bad request, and never shows raw errors.
+    transcribe, _ = pipeline()
+    try:
+        with transcribe.using_keys(sent):
+            return process(audio, progress)
+    except Exception as error:
+        if isinstance(error, transcribe.PROVIDER_ERRORS):
+            app.logger.warning("All providers failed: %s", type(error).__name__)
+            return {"error": transcribe.ALL_BUSY_MESSAGE}
+        # Where it failed, but not the error text: library messages can quote part of a key.
+        where = "".join(traceback.format_tb(error.__traceback__)[-3:])
+        app.logger.error("Processing failed: %s\n%s", type(error).__name__, where)
+        return {"error": "Something went wrong while processing that clip. Please try again."}
+
+
+@app.route("/process", methods=["POST"])
+def process_live():
+    # Same work as posting the form, but streamed: one JSON line per finished pipeline step,
+    # then a last line with the finished result, so the page shows real progress as it happens.
+    sent = sent_keys()
+    missing = missing_keys(sent)
+    upload = request.files.get("audio")
+    if missing or not upload or not upload.filename:
+        message = ("API key not set. Add your keys in the Keys panel." if missing
+                   else "Please choose an audio file first.")
+        result = {"error": message, "failed": "detect"}
+        return Response(json.dumps({"result": result, "html": render_template("_result.html", result=result)})
+                        + "\n", mimetype="application/x-ndjson")
+    audio = upload.read()
+    events = queue.Queue()
+
+    def work():
+        result = run_safely(audio, sent, lambda step, **info: events.put({"step": step, **info}))
+        events.put({"result": result})
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def stream():
+        while True:
+            event = events.get()
+            if "result" in event:
+                result = event["result"]
+                summary = {key: result.get(key) for key in ("error", "failed")}
+                yield json.dumps({"result": summary,
+                                  "html": render_template("_result.html", result=result)}) + "\n"
+                return
+            yield json.dumps(event) + "\n"
+
+    return Response(stream_with_context(stream()), mimetype="application/x-ndjson",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.route("/book")
+def book():
+    # The udhaar book: one row per customer. Local data, so it shows with or without keys.
+    _, udhaar = pipeline()
     ledger, total = ledger_rows(udhaar)
-    return render_template("index.html", missing=missing, result=result,
-                           ledger=ledger, total=total)
+    return render_template("book.html", ledger=ledger, total=total, page="book")
 
 
 @app.route("/history")
 def history():
     # The page is empty here; its script fills it from this browser's own storage.
-    return render_template("history.html")
+    return render_template("history.html", page="history")
 
 
 @app.route("/keys")
 def keys():
     # The Keys panel. Keys typed here stay in the browser (localStorage); the server only
     # says which keys .env already has (yes/no), never their values.
-    return render_template("keys.html", providers=[
+    return render_template("keys.html", page="keys", providers=[
         {"field": KEY_FIELDS[name], "env": name, "in_env": env_has(name),
          "label": KEY_FIELDS[name].title(), "url": KEY_URLS[name]} for name in KEY_NAMES])
 
@@ -223,11 +284,11 @@ def customer(name):
     _, udhaar = pipeline()
     lines = statement(udhaar.load_ledger()).get(name, [])
     if not lines:
-        return render_template("customer.html", name=name, lines=[]), 404
+        return render_template("customer.html", name=name, lines=[], page="book"), 404
     totals = {"bill": sum(line["bill"] or 0 for line in lines),
               "paid": sum(line["paid"] for line in lines),
               "owes": lines[-1]["balance"]}
-    return render_template("customer.html", name=name, lines=lines, totals=totals)
+    return render_template("customer.html", name=name, lines=lines, totals=totals, page="book")
 
 
 if __name__ == "__main__":

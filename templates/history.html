@@ -1,9 +1,8 @@
 {% extends "base.html" %}
 {% block title %}History · Vaani{% endblock %}
 {% block styles %}
-<style>
   .history-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin: 0 0 18px; }
-  .history-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.6rem; }
+
   .history-head p { margin: 4px 0 0; color: var(--muted); }
   .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
   .btn.quiet:hover { background: var(--card); }
@@ -14,13 +13,12 @@
   .history-item .meta { margin-top: 16px; }
   .history-item .badge { margin-left: 6px; }
   .history-empty { padding: 26px; }
-</style>
 {% endblock %}
 {% block content %}
   <section aria-labelledby="history-title">
-    <div class="history-head">
+    <div class="history-head page-head">
       <div>
-        <h2 id="history-title">History</h2>
+        <h1 id="history-title">History</h1>
         <p>Your last 50 results. Kept only in this browser, never on the server.</p>
       </div>
       <button type="button" class="btn quiet" id="clear-history" hidden>Clear history</button>
@@ -29,7 +27,6 @@
     <div class="card history-empty" id="history-empty" hidden>
       <p class="empty"><strong>Nothing here yet.</strong> Each recording you make on this browser shows up here.</p>
     </div>
-    <p class="meta"><a class="details" href="{{ url_for('index') }}">Back to recording</a></p>
   </section>
 {% endblock %}
 {% block scripts %}

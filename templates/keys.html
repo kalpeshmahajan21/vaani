@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Keys · Vaani{% endblock %}
 {% block styles %}
-<style>
   .keys { padding: 26px; }
-  .keys h2 { margin: 0 0 6px; font-family: var(--serif); font-weight: 400; font-size: 1.6rem; }
   .keys .lead { margin: 0 0 22px; color: var(--muted); }
   .key-row { display: grid; gap: 8px; padding: 18px 0; border-top: 1px solid var(--line); }
+  .key-row:first-child { padding-top: 0; border-top: 0; }
   .key-row label { font-weight: 600; }
   .key-row input {
     width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
@@ -19,12 +18,13 @@
   .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
   .btn.quiet:hover { background: var(--bg); }
   .saved-note { margin: 0; color: var(--muted); }
-</style>
 {% endblock %}
 {% block content %}
+  <div class="page-head">
+    <h1 id="keys-title">Keys</h1>
+    <p>Your keys stay in this browser. They are sent with each recording and never saved on the server.</p>
+  </div>
   <section class="card keys" aria-labelledby="keys-title">
-    <h2 id="keys-title">Keys</h2>
-    <p class="lead">Your keys stay in this browser. They are sent with each recording and never saved on the server.</p>
 
     <form id="keys-form" autocomplete="off">
       {% for p in providers %}
@@ -42,7 +42,6 @@
         <p class="saved-note" id="saved-note" aria-live="polite"></p>
       </div>
     </form>
-    <p class="meta"><a class="details" href="{{ url_for('index') }}">Back to recording</a></p>
   </section>
 {% endblock %}
 {% block scripts %}

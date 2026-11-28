@@ -1,5 +1,81 @@
 {% extends "base.html" %}
+{% block styles %}
+  /* Voice page */
+  .recorder { max-width: none; padding: 40px 28px 26px; text-align: center; }
+  .result-slot { margin-top: 24px; }
+  .result-slot:empty { display: none; }
+
+  /* Live progress: Record, Detect, Transcribe, English. Driven by real pipeline events. */
+  .steps {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 30px 0 0; padding: 0; list-style: none;
+    counter-reset: step; text-align: center;
+  }
+  .steps li { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 0 4px; }
+  .steps li::before {  /* the line joining this step to the previous one */
+    content: ""; position: absolute; top: 13px; right: 50%; width: 100%; height: 2px; background: var(--line);
+  }
+  .steps li:first-child::before { display: none; }
+  .steps li.is-done::before, .steps li.is-active::before, .steps li.is-failed::before { background: var(--brand); }
+  .step-dot {
+    position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--card); border: 2px solid var(--line); color: var(--muted); font-size: 0.8rem; font-weight: 700;
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+  }
+  .step-dot::after { counter-increment: step; content: counter(step); }
+  .step-name { font-weight: 600; font-size: 0.95rem; color: var(--muted); }
+  .step-info { min-height: 1.4em; font-size: 0.82rem; color: var(--muted); line-height: 1.3; overflow-wrap: anywhere; }
+  .is-active .step-dot { border-color: var(--brand); color: var(--brand); box-shadow: 0 0 0 5px var(--brand-soft); }
+  .is-active .step-name, .is-done .step-name { color: var(--ink); }
+  .is-done .step-dot { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  .is-done .step-dot::after { content: "✓"; }
+  .is-failed .step-dot { background: var(--error); border-color: var(--error); color: #fff; }
+  .is-failed .step-dot::after { content: "!"; }
+  .is-failed .step-name { color: var(--error); }
+  .is-active .step-dot { animation: breathe 1.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 8px var(--brand-soft); } }
+  @media (prefers-reduced-motion: reduce) { .is-active .step-dot { animation: none; } }
+
+  /* Languages */
+  .langs { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 26px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: 0.9rem; }
+  .langs .lead { color: var(--muted); margin-right: 2px; }
+  .chip { display: inline-block; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-weight: 500; }
+  .chip.soon-chip { border-style: dashed; color: var(--muted); background: transparent; }
+  .langs + .langs { margin-top: 10px; padding-top: 0; border-top: 0; }
+
+  /* Result */
+  .result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; }
+  .lang-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px;
+    background: var(--brand); color: var(--brand-ink); font-weight: 600; font-size: 0.88rem;
+  }
+  .lang-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--marigold); }
+  .result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  .result-card { padding: 22px 24px 24px; }
+  .result-card .row-head { margin-bottom: 8px; }
+  .result-card.is-english { border-color: #c9ddcf; }
+  .result-error { padding: 20px 24px; }
+  .result-error .error { margin: 0; color: var(--error); font-weight: 500; }
+
+  .entry-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px 28px; align-items: start; margin-top: 16px; padding: 22px 24px; }
+  .entry-strip.saved { border-color: #b9d5c2; }
+  .entry-strip .entry-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .entry-strip dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
+  .entry-strip dt { color: var(--muted); }
+  .entry-strip dd { margin: 0; font-weight: 500; }
+  .entry-strip .entry-note { grid-column: 1 / -1; margin: 6px 0 0; }
+
+  @media (max-width: 760px) {
+    .recorder { padding: 30px 16px 22px; }
+    .result-grid, .entry-strip { grid-template-columns: 1fr; }
+    .step-name { font-size: 0.85rem; }
+    .step-info { font-size: 0.75rem; }
+  }
+{% endblock %}
 {% block content %}
+  <div class="page-head">
+    <h1>Speak naturally, get clean English</h1>
+    <p>Talk in Hindi, Marathi or English, mixed however you like. Say a shop entry and it goes into the udhaar book.</p>
+  </div>
 
   {% if missing %}
   <div class="notice" role="status" id="key-notice" data-missing="{{ missing|join(',') }}">
@@ -7,6 +83,11 @@
     Missing: <span id="missing-list">{% for name in missing %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</span>
   </div>
   {% endif %}
+
+  {# Server-side state of the four steps, for a result that came back without the live stream. #}
+  {% set order = ["record", "detect", "transcribe", "english"] %}
+  {% set failed = (result.failed or "transcribe") if result and result.error else none %}
+  {% set failed_at = order.index(failed) if failed else 99 %}
 
   <section class="card recorder" id="recorder" aria-label="Record">
     <button type="button" id="record" class="record" aria-pressed="false" {% if missing %}disabled{% endif %}>
@@ -16,107 +97,32 @@
       <span class="record-label" id="record-label">Start recording</span>
     </button>
     <p class="status" id="status" aria-live="polite">Tap to record, tap again to stop. Up to 30 seconds.</p>
-    <p class="soon">More languages coming soon: Tamil, Telugu, Kannada, Punjabi, Gujarati.</p>
 
-    <!-- Backup only: shown when the microphone can't be used. Recordings are sent through this same form. -->
+    <ol class="steps" id="steps" aria-label="Progress">
+      {% for key, name in [("record", "Record"), ("detect", "Detect"), ("transcribe", "Transcribe"), ("english", "English")] %}
+      {% set i = loop.index0 %}
+      <li data-step="{{ key }}" class="{% if result %}{% if i < failed_at %}is-done{% elif i == failed_at %}is-failed{% endif %}{% endif %}">
+        <span class="step-dot" aria-hidden="true"></span>
+        <span class="step-name">{{ name }}</span>
+        <span class="step-info">{% if result and not result.error %}{% if key == "transcribe" %}{{ result.steps[0].by }}{% elif key == "english" %}{{ result.steps[1].by }}{% endif %}{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ol>
+
+    <p class="langs"><span class="lead">Works now:</span> <span class="chip">Hindi</span> <span class="chip">Marathi</span> <span class="chip">English</span></p>
+    <p class="langs"><span class="lead">Coming soon:</span> <span class="chip soon-chip">Tamil</span> <span class="chip soon-chip">Telugu</span> <span class="chip soon-chip">Kannada</span> <span class="chip soon-chip">Punjabi</span> <span class="chip soon-chip">Gujarati</span></p>
+
+    <!-- Backup only: shown when the microphone can't be used. -->
     <form method="post" enctype="multipart/form-data" id="upload-form" hidden>
       <p class="hint" id="fallback-reason">Or upload a voice clip instead.</p>
       <input type="file" name="audio" id="audio-input" accept="audio/*" aria-label="Audio clip" {% if missing %}disabled{% endif %} required>
       <button type="submit" class="btn" id="submit" {% if missing %}disabled{% endif %}>Transcribe</button>
-      <p class="hint">A short voice clip (up to 30 seconds): WAV, MP3, M4A or OGG.</p>
+      <p class="hint">A short voice clip (up to 30 seconds): WAV, MP3 or M4A.</p>
     </form>
-    <noscript><style>#upload-form { display: flex !important; } #record, #status { display: none; }</style></noscript>
+    <noscript><style>#upload-form { display: flex !important; } #record, #status, #steps { display: none; }</style></noscript>
   </section>
 
-  {% if result %}
-  <section class="card result" aria-live="polite" aria-label="Result">
-    {% if result.error %}
-      <p class="error">{{ result.error }}</p>
-    {% else %}
-      <div class="text-block">
-        <p class="label">Original</p>
-        <p class="text" lang="mul">{{ result.original }}</p>
-      </div>
-      <div class="text-block">
-        <div class="row-head">
-          <p class="label">English</p>
-          <button type="button" class="copy" id="copy" data-text="{{ result.english }}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
-            <span id="copy-label">Copy</span>
-          </button>
-        </div>
-        <p class="text english" id="english">{{ result.english }}</p>
-      </div>
-      <p class="meta providers">
-        <span>{{ result.languages }}</span>
-        <span>{% for s in result.steps %}{{ s.step }}: {{ s.by }}.{% if not loop.last %} {% endif %}{% endfor %}</span>
-        {% if result.fallbacks %}<span class="badge">Fallback used</span>{% endif %}
-      </p>
-      {# For the History page: this browser saves the result in its own storage, never the server. #}
-      <script type="application/json" id="result-data">{{ {"id": result.id, "original": result.original, "english": result.english, "languages": result.languages, "steps": result.steps}|tojson }}</script>
-      {% if result.fallbacks %}
-      <p class="meta fallback-note">{% for s in result.fallbacks %}{{ s.first }} didn’t answer, so {{ s.by }} did the {{ s.step|lower }} step.{% if not loop.last %} {% endif %}{% endfor %}</p>
-      {% endif %}
-    {% endif %}
-  </section>
-  {% endif %}
-
-  <section class="book" aria-labelledby="book-title">
-    <div class="section-head">
-      <h2 id="book-title">Udhaar book</h2>
-      <p>Say a shop entry, like “Ramesh ne paanch sau ka gehu udhaar liya.”</p>
-    </div>
-    <div class="book-grid">
-      {% set entry = result.entry if result and result.entry else None %}
-      <article class="card panel entry {% if result and result.saved %}saved{% endif %}" aria-label="Latest entry">
-        <p class="label">Latest entry</p>
-        {% if entry %}
-          <p class="entry-name">{{ entry.name or "Name not heard" }}</p>
-          <p class="entry-amount">{% if entry.amount %}₹{{ "{:,.0f}".format(entry.amount) }}{% elif entry.paid_all %}All cleared{% else %}—{% endif %}</p>
-          <span class="badge {% if entry.type == 'paid' %}paid{% endif %}">{{ "On udhaar" if entry.type == "credit" else "Paid back" }}</span>
-          <dl>
-            {% if entry.type == "credit" %}
-            <dt>Total bill</dt><dd>{% if entry.bill is not none %}₹{{ "{:,.0f}".format(entry.bill) }}{% else %}—{% endif %}</dd>
-            <dt>Paid now</dt><dd>{% if entry.paid_now is not none %}₹{{ "{:,.0f}".format(entry.paid_now) }}{% else %}—{% endif %}</dd>
-            {% endif %}
-            <dt>Items</dt><dd>{{ entry.item or "—" }}</dd>
-          </dl>
-          <p class="entry-note {% if not result.saved %}warn{% endif %}">{{ result.entry_note }}</p>
-        {% elif result and not result.error %}
-          <p class="empty">That recording wasn’t a shop entry, so nothing was saved.</p>
-        {% else %}
-          <p class="empty"><strong>Nothing yet.</strong> Record a credit or a payment and it shows up here.</p>
-        {% endif %}
-      </article>
-
-      <article class="card panel" aria-label="Customers">
-        <p class="label">Customers</p>
-        {% if ledger %}
-        <table>
-          <thead>
-            <tr><th scope="col">Customer</th><th scope="col" class="num hide-sm">Took (bills)</th><th scope="col" class="num hide-sm">Paid</th><th scope="col" class="num">Owes now</th></tr>
-          </thead>
-          <tbody>
-            {% for row in ledger %}
-            <tr {% if result and result.saved and entry and entry.name == row.name %}class="fresh"{% endif %}>
-              <td class="who">{{ row.name }}<small><a class="details" href="{{ url_for('customer', name=row.name) }}">See details<span class="sr-only"> for {{ row.name }}</span></a> · {{ row.entries }} {{ "entry" if row.entries == 1 else "entries" }}</small></td>
-              <td class="num hide-sm">₹{{ "{:,.0f}".format(row.took) }}</td>
-              <td class="num hide-sm">₹{{ "{:,.0f}".format(row.paid) }}</td>
-              <td class="num owes {% if row.owes <= 0 %}clear{% endif %}">{% if row.owes > 0 %}₹{{ "{:,.0f}".format(row.owes) }}{% elif row.owes < 0 %}₹{{ "{:,.0f}".format(-row.owes) }} advance{% else %}Paid up{% endif %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-          <tfoot>
-            <tr><td>Total owed</td><td class="hide-sm"></td><td class="hide-sm"></td><td class="num">₹{{ "{:,.0f}".format(total) }}</td></tr>
-          </tfoot>
-        </table>
-        {% else %}
-          <p class="empty"><strong>No customers yet.</strong> Each customer gets a row with what they owe.</p>
-        {% endif %}
-      </article>
-    </div>
-  </section>
-
+  <div class="result-slot" id="result-slot" aria-live="polite">{% if result %}{% include "_result.html" %}{% endif %}</div>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -127,10 +133,10 @@
     var recordButton = document.getElementById("record");
     var label = document.getElementById("record-label");
     var statusLine = document.getElementById("status");
+    var slot = document.getElementById("result-slot");
     var recorder = null, chunks = [], timer = null, stopTimer = null, startedAt = 0;
 
-    // Keys from the Keys panel live only in this browser. They go along with each recording,
-    // and take the place of the server's .env keys for that one request.
+    // --- Keys from the Keys panel: only in this browser, sent along with each recording ---
     var KEY_FIELDS = { SARVAM_API_KEY: "sarvam", GEMINI_API_KEY: "gemini", GROQ_API_KEY: "groq" };
     function savedKey(field) { try { return localStorage.getItem("vaani.key." + field) || ""; } catch (e) { return ""; } }
     function addKeys(target) {
@@ -142,7 +148,6 @@
         input.value = value;
       });
     }
-    // If this browser has the keys the server lacks, hide the notice and turn recording on.
     var notice = document.getElementById("key-notice");
     if (notice) {
       var stillMissing = notice.getAttribute("data-missing").split(",").filter(function (name) {
@@ -156,50 +161,159 @@
       }
     }
 
-    // Keep each result in this browser's history (latest 50). Nothing is written on the server.
-    var resultData = document.getElementById("result-data");
-    if (resultData) {
+    // --- History: keep each result in this browser (latest 50). Nothing is written on the server. ---
+    function saveHistory() {
+      var data = document.getElementById("result-data");
+      if (!data) return;
       try {
-        var item = JSON.parse(resultData.textContent);
+        var item = JSON.parse(data.textContent);
         var history = JSON.parse(localStorage.getItem("vaani.history") || "[]");
-        if (!history.some(function (old) { return old.id === item.id; })) {
-          item.time = new Date().toISOString();
-          history.unshift(item);
-          localStorage.setItem("vaani.history", JSON.stringify(history.slice(0, 50)));
-        }
-      } catch (error) { /* storage blocked (private window?) or full: the result still shows */ }
+        if (history.some(function (old) { return old.id === item.id; })) return;
+        item.time = new Date().toISOString();
+        history.unshift(item);
+        localStorage.setItem("vaani.history", JSON.stringify(history.slice(0, 50)));
+      } catch (error) { /* storage blocked or full: the result still shows */ }
+    }
+    saveHistory();
+
+    // --- Copy buttons (also on results added later) ---
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest && event.target.closest("button.copy[data-copy]");
+      if (!button) return;
+      var source = document.getElementById(button.getAttribute("data-copy"));
+      var copyLabel = button.querySelector("span");
+      function done(ok) {
+        copyLabel.textContent = ok ? "Copied" : "Press Ctrl+C";
+        setTimeout(function () { copyLabel.textContent = "Copy"; }, 1800);
+      }
+      function fallback() {
+        var range = document.createRange();
+        range.selectNodeContents(source);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+        done(ok);
+      }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(source.textContent).then(function () { done(true); }, fallback);
+      else fallback();
+    });
+
+    // --- The four steps ---
+    var ORDER = ["record", "detect", "transcribe", "english"];
+    function step(name) { return document.querySelector('#steps li[data-step="' + name + '"]'); }
+    function setStep(name, state, info) {
+      var li = step(name);
+      li.classList.remove("is-active", "is-done", "is-failed");
+      if (state) li.classList.add("is-" + state);
+      if (info !== undefined) li.querySelector(".step-info").textContent = info;
+    }
+    function resetSteps() { ORDER.forEach(function (name) { setStep(name, null, ""); }); }
+    function failAtFirstOpenStep() {
+      for (var i = 0; i < ORDER.length; i++) {
+        var li = step(ORDER[i]);
+        if (!li.classList.contains("is-done")) { setStep(ORDER[i], "failed"); return; }
+      }
     }
 
-    // Copy the English result.
-    var copyButton = document.getElementById("copy");
-    if (copyButton) {
-      copyButton.addEventListener("click", function () {
-        var text = copyButton.getAttribute("data-text");
-        var copyLabel = document.getElementById("copy-label");
-        function done(ok) {
-          copyLabel.textContent = ok ? "Copied" : "Press Ctrl+C";
-          setTimeout(function () { copyLabel.textContent = "Copy"; }, 1800);
+    function ready(message) {
+      recordButton.disabled = false;
+      recordButton.classList.remove("busy");
+      label.textContent = "Start recording";
+      statusLine.textContent = message;
+    }
+
+    // Send the clip and follow the real pipeline as it reports each finished step.
+    function sendLive(file) {
+      var data = new FormData();
+      data.append("audio", file);
+      addKeys(data);
+      setStep("detect", "active");
+      statusLine.textContent = "Checking the recording for speech…";
+      return fetch("/process", { method: "POST", body: data }).then(function (response) {
+        if (!response.ok || !response.body || !window.TextDecoder) throw new Error("no stream");
+        var reader = response.body.getReader(), decoder = new TextDecoder(), buffer = "";
+        function handle(line) {
+          if (!line.trim()) return;
+          var event = JSON.parse(line);
+          if (event.step === "detect") {
+            setStep("detect", "done", "Speech found");
+            setStep("transcribe", "active");
+            statusLine.textContent = "Writing down what you said…";
+          } else if (event.step === "transcribe") {
+            setStep("transcribe", "done", event.by + (event.languages && event.languages.length ? " · " + event.languages.join(", ") : ""));
+            setStep("english", "active");
+            statusLine.textContent = "Turning it into clean English…";
+          } else if (event.step === "english") {
+            setStep("english", "done", event.by);
+            statusLine.textContent = "Checking for a shop entry…";
+          } else if (event.result) {
+            slot.innerHTML = event.html;
+            if (event.result.error) {
+              if (event.result.failed) {
+                ORDER.slice(ORDER.indexOf(event.result.failed)).forEach(function (name) { setStep(name, null); });
+                setStep(event.result.failed, "failed");
+              } else {
+                failAtFirstOpenStep();
+              }
+              ready("Tap to try again.");
+            } else {
+              saveHistory();
+              ready("Done. Tap to record again.");
+            }
+            slot.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+          }
         }
-        function fallback() {
-          var range = document.createRange();
-          range.selectNodeContents(document.getElementById("english"));
-          var selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          var ok = false;
-          try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
-          done(ok);
+        function pump() {
+          return reader.read().then(function (chunk) {
+            if (chunk.done) { handle(buffer); return; }
+            buffer += decoder.decode(chunk.value, { stream: true });
+            var lines = buffer.split("\n");
+            buffer = lines.pop();
+            lines.forEach(handle);
+            return pump();
+          });
         }
-        if (navigator.clipboard && window.isSecureContext) {
-          navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
-        } else {
-          fallback();
-        }
+        return pump();
       });
     }
 
-    // Show that work is happening; transcription takes a few seconds.
-    form.addEventListener("submit", function () {
+    // Without live streaming: put the clip into the form and post the whole page, as before.
+    function sendForm(file) {
+      try {
+        var transfer = new DataTransfer();
+        transfer.items.add(file);
+        fileInput.files = transfer.files;
+        addKeys(form);
+        form.submit();
+      } catch (error) {
+        ready("Couldn't send the recording. Please upload a clip instead.");
+        form.hidden = false;
+      }
+    }
+
+    function send(file) {
+      if (!window.fetch || !window.ReadableStream) { sendForm(file); return; }
+      slot.innerHTML = "";
+      sendLive(file).catch(function () {
+        // The stream broke (old browser, proxy): the plain form post still works.
+        resetSteps();
+        setStep("record", "done");
+        sendForm(file);
+      });
+    }
+
+    form.addEventListener("submit", function (event) {
+      var file = fileInput.files && fileInput.files[0];
+      if (file && window.fetch && window.ReadableStream) {
+        event.preventDefault();
+        resetSteps();
+        setStep("record", "done", "Uploaded");
+        recordButton.disabled = true;
+        send(file);
+        return;
+      }
       addKeys(form);
       var button = document.getElementById("submit");
       button.disabled = true;
@@ -218,9 +332,7 @@
       return;
     }
 
-    function clock(seconds) {
-      return "0:" + String(Math.min(seconds, MAX_SECONDS)).padStart(2, "0");
-    }
+    function clock(seconds) { return "0:" + String(Math.min(seconds, MAX_SECONDS)).padStart(2, "0"); }
 
     function pickType() {
       var types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -233,6 +345,7 @@
     function showTime() {
       var seconds = Math.floor((Date.now() - startedAt) / 1000);
       statusLine.innerHTML = '<span class="dot" aria-hidden="true"></span>Recording ' + clock(seconds) + " / " + clock(MAX_SECONDS);
+      step("record").querySelector(".step-info").textContent = clock(seconds);
     }
 
     function start() {
@@ -243,10 +356,16 @@
         recorder.ondataavailable = function (event) { if (event.data.size) chunks.push(event.data); };
         recorder.onstop = function () {
           stream.getTracks().forEach(function (track) { track.stop(); });
-          send(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
+          var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          if (!blob.size) { setStep("record", "failed"); ready("Nothing was recorded. Please try again."); return; }
+          var ext = blob.type.indexOf("ogg") >= 0 ? "ogg" : blob.type.indexOf("mp4") >= 0 ? "m4a" : "webm";
+          send(new File([blob], "recording." + ext, { type: blob.type }));
         };
         recorder.start();
         startedAt = Date.now();
+        resetSteps();
+        setStep("record", "active");
+        slot.innerHTML = "";
         recordButton.classList.add("recording");
         recordButton.setAttribute("aria-pressed", "true");
         label.textContent = "Stop recording";
@@ -264,41 +383,14 @@
     function stop() {
       clearInterval(timer);
       clearTimeout(stopTimer);
+      setStep("record", "done", clock(Math.round((Date.now() - startedAt) / 1000)));
       recordButton.classList.remove("recording");
       recordButton.classList.add("busy");
       recordButton.setAttribute("aria-pressed", "false");
       recordButton.disabled = true;
       label.textContent = "Working…";
-      statusLine.textContent = "Listening to your recording…";
+      statusLine.textContent = "Sending your recording…";
       if (recorder && recorder.state !== "inactive") recorder.stop();
-    }
-
-    function send(blob) {
-      if (!blob.size) {
-        recordButton.disabled = false;
-        recordButton.classList.remove("busy");
-        label.textContent = "Start recording";
-        statusLine.textContent = "Nothing was recorded. Please try again.";
-        return;
-      }
-      var ext = blob.type.indexOf("ogg") >= 0 ? "ogg" : blob.type.indexOf("mp4") >= 0 ? "m4a" : "webm";
-      var file = new File([blob], "recording." + ext, { type: blob.type });
-      try {
-        // Put the recording into the upload form and submit it: exactly the same request as a file upload.
-        var transfer = new DataTransfer();
-        transfer.items.add(file);
-        fileInput.files = transfer.files;
-        addKeys(form);  // form.submit() skips the submit event, so add the keys here too
-        form.submit();
-      } catch (error) {
-        // Older browsers can't fill a file input from code: send the same form fields with fetch.
-        var data = new FormData();
-        data.append("audio", file);
-        addKeys(data);
-        fetch(form.action || window.location.href, { method: "POST", body: data })
-          .then(function (response) { return response.text(); })
-          .then(function (page) { document.open(); document.write(page); document.close(); });
-      }
     }
 
     recordButton.addEventListener("click", function () {
