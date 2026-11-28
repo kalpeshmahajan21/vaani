@@ -85,7 +85,7 @@ python app.py
 Type by voice in any app: Notepad, WhatsApp Desktop, Word, a browser. Runs on your own PC, not in Docker.
 Needs Python 3.12+ and your keys in `.env`.
 
-**Easiest:** double-click `start-hotkey.bat`. The first time, it installs the packages from `requirements-hotkey.txt` (the hotkey's own list, separate from Docker's). Then it starts the hotkey.
+**Start:** double-click `start-hotkey.bat`. It uses the default keys; no extra command is needed. The first time, it installs the packages from `requirements-hotkey.txt` (the hotkey's own list, separate from Docker's).
 
 Or from a terminal:
 
@@ -94,23 +94,36 @@ python -m pip install -r requirements-hotkey.txt
 python hotkey.py
 ```
 
-At start it prints `Vaani hotkey running. Hold <key> to speak.`, plus one `[hotkey] … is ready.` line per key.
+Keep that window open, then:
 
-If you have more than one Python, run `python --version`. The packages must be installed for that same Python: `python hotkey.py` with packages installed for another Python stops at once with `No module named 'numpy'`.
+| Hold, speak, let go | What happens |
+|---|---|
+| **Ctrl+Alt+E** (E for English) | The clean English is pasted where you are typing, and is also on the clipboard. |
+| **Ctrl+Alt+U** (U for udhaar) | The entry is saved in `udhaar.json`, and a note shows "Saved: name, amount". |
+
+Hold the keys for the whole time you speak. If you let go in under 1 second, Vaani prints `Hold the key while you speak (you held it 0.4s).` and does nothing else.
+
+A beep and a small note in the corner show when recording starts and stops. A recording can be up to 30 seconds.
+It uses the same fallback chain and the same customer-name hint as the web page.
+
+**The startup text is the source of truth.** Vaani prints the keys it really uses, taken from the code (`TEXT_KEY`, `UDHAAR_KEY` in `hotkey.py`):
+
+```
+Vaani hotkey running. Hold Ctrl+Alt+E to speak.
+  Hold Ctrl+Alt+U, speak, let go: the entry is saved in the udhaar book.
+[hotkey] Ctrl+Alt+E is ready.
+[hotkey] Ctrl+Alt+U is ready.
+```
+
+If another program already uses Ctrl+Alt+E, Windows never passes it to Vaani. Vaani says so at start and uses Ctrl+Alt+T instead, then Ctrl+Shift+Space. Windows does not say which program holds a key. To choose your own keys: `python hotkey.py --text-key "ctrl+alt+d" --udhaar-key "ctrl+alt+u"`. F keys work too (`--text-key f8`), but on many laptops the F row controls brightness or sound and needs **Fn**.
+
+How the text gets in: in a classic Windows text box (Notepad, WordPad, many forms), Vaani pastes it straight into the box. Everywhere else (browsers, WhatsApp) it presses Ctrl+V for you. It only does that in the window you were in when you pressed the key. If you switched to another window meanwhile, nothing is pasted, and the window says the English is on the clipboard, so you can press Ctrl+V yourself.
+
+If you have more than one Python, run `python --version`. The packages must be installed for that same Python. With packages installed for another Python, `python hotkey.py` stops at once with `No module named 'numpy'`.
 
 Checks when something doesn't work:
 - `python hotkey.py --test` records 3 seconds and shows the microphone's name, the file size, the transcript and the English. It pastes nothing.
 - `python hotkey.py --log-keys` prints every key press and release in the window, only on screen and never saved. Use it to see whether your key combination reaches Vaani at all.
-
-Keep that window open, then:
-- **Hold Ctrl+Alt+Space** (or the key Vaani shows at start, usually **Ctrl+Alt+T**), speak, let go: the clean English is pasted where you are typing, and is also on the clipboard.
-- **Hold Ctrl+Alt+U**, speak an udhaar entry, let go: it is saved in `udhaar.json` and a note shows "Saved: name, amount".
-
-A beep and a small note in the corner show when recording starts and stops. Up to 30 seconds per recording.
-It uses the same fallback chain and the same customer-name hint as the web page.
-
-If another program already uses Ctrl+Alt+Space, Windows never passes it to Vaani. Vaani says so when it starts and uses **Ctrl+Alt+T** (T for text, next to Ctrl+Alt+U for udhaar) instead. If that is taken too, it uses Ctrl+Shift+Space, then F9. Always use the key shown in the line `Vaani hotkey running. Hold <key> to speak.` Windows does not say which program holds a key. To use Ctrl+Alt+Space, change that program's shortcut and restart Vaani. With `--text-key f9`, only F9 is the text key; on many laptops you hold **Fn+F9**.
-To pick your own keys: `python hotkey.py --text-key "ctrl+shift+d" --udhaar-key "ctrl+shift+u"`.
 
 ## Provider fallback
 Each step has backups, so one service being down, out of quota or given a wrong key doesn't stop the app.

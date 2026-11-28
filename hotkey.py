@@ -1,14 +1,15 @@
 """Vaani hotkeys for Windows: hold a key, speak, let go.
 
-  Ctrl+Alt+Space  dictate: the clean English is pasted into the window you are typing in
+  Ctrl+Alt+E      English: the clean English is pasted into the window you are typing in
                   (and left on the clipboard). If another program already uses it,
-                  Ctrl+Alt+T is used (T for text), then Ctrl+Shift+Space, then F9.
+                  Ctrl+Alt+T is used, then Ctrl+Shift+Space.
   Ctrl+Alt+U      udhaar: the sentence is saved in the udhaar book (udhaar.json), with a
                   "Saved: name, amount" note.
+The real keys in use are printed at start (from TEXT_KEY / UDHAAR_KEY below).
 
 Run:  python hotkey.py          (keep the window open; Ctrl+C to stop)
       python hotkey.py --test   (record 3 seconds, print the transcript and English, no paste)
-Options: --text-key "ctrl+alt+space"  --udhaar-key "ctrl+alt+u"
+Options: --text-key "ctrl+alt+e"  --udhaar-key "ctrl+alt+u"
          --log-keys  (print every key press and release in this window, to find a key problem)
 
 Uses the same pipeline as transcribe.py and udhaar.py; only the recording and the
@@ -37,7 +38,7 @@ import transcribe as vaani
 import udhaar
 
 MAX_SECONDS = 30  # same limit as the web page (Sarvam's quick API takes clips under 30 seconds)
-MIN_SECONDS = 0.4  # shorter than this is treated as an accidental tap
+MIN_SECONDS = 1.0  # shorter than this is treated as a tap, not speech
 POLL_MS = 30
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -119,6 +120,12 @@ def parse_hotkey(text):
     return flags, vk, [MODIFIERS[mod][1] for mod in mods]
 
 
+def pretty_key(text):
+    # "ctrl+alt+e" -> "Ctrl+Alt+E", as written on the keyboard
+    return "+".join(part.strip().upper() if len(part.strip()) <= 3 and part.strip().startswith("f")
+                    or len(part.strip()) == 1 else part.strip().title() for part in text.split("+"))
+
+
 def is_down(vk):
     return bool(user32.GetAsyncKeyState(vk) & 0x8000)
 
@@ -177,17 +184,53 @@ def window_title(hwnd):
     return buffer.value
 
 
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hwndActive", wintypes.HWND),
+                ("hwndFocus", wintypes.HWND), ("hwndCapture", wintypes.HWND),
+                ("hwndMenuOwner", wintypes.HWND), ("hwndMoveSize", wintypes.HWND),
+                ("hwndCaret", wintypes.HWND), ("rcCaret", wintypes.RECT)]
+
+
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
+user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+# Classic Windows text boxes (Notepad, WordPad, many forms) take a direct "paste" message.
+TEXT_BOX_CLASSES = ("Edit", "RichEditD2DPT", "RICHEDIT50W", "RichEdit20W", "RichEdit20A")
+
+
+def focused_text_box(window):
+    # The text box that has the keyboard focus inside `window`, if it is a classic one.
+    info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    thread = user32.GetWindowThreadProcessId(window, None)
+    if not window or not user32.GetGUIThreadInfo(thread, ctypes.byref(info)) or not info.hwndFocus:
+        return None
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(info.hwndFocus, name, 64)
+    return info.hwndFocus if name.value in TEXT_BOX_CLASSES else None
+
+
 def paste_into(window):
     # Wait until Ctrl/Alt/Shift/Win are let go, or Ctrl+V would arrive as e.g. Ctrl+Alt+V.
     deadline = time.time() + 5
     while time.time() < deadline and any(is_down(vk) for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C)):
         time.sleep(0.02)
+    text_box = focused_text_box(window)
+    if text_box:
+        # No key presses needed: works even if a key is still held or a menu is open.
+        user32.SendMessageW(text_box, 0x0302, 0, 0)  # WM_PASTE
+        print(f"[paste] pasted straight into the text box of {window_title(window)!r}")
+        return
     before = user32.GetForegroundWindow()
     if window and before != window:
         user32.SetForegroundWindow(window)
         time.sleep(0.1)
+    now = user32.GetForegroundWindow()
     print(f"[paste] target {window_title(window)!r}, in front before {window_title(before)!r}, "
-          f"now {window_title(user32.GetForegroundWindow())!r}")
+          f"now {window_title(now)!r}")
+    if window and now != window:
+        # Never type into a different window than the one you were in when you pressed the key.
+        raise OSError("You switched windows, so nothing was pasted. The English is on the "
+                      "clipboard: press Ctrl+V where you want it.")
     user32.keybd_event(0x11, 0, 0, 0)
     user32.keybd_event(VK_V, 0, 0, 0)
     user32.keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0)
@@ -239,7 +282,7 @@ def process(mode, wav_bytes):
 class App:
     def __init__(self, text_key, udhaar_key, fake_mic=None, log_keys=False):
         self.hotkeys = {1: ("text", parse_hotkey(text_key)), 2: ("udhaar", parse_hotkey(udhaar_key))}
-        self.names = {1: text_key, 2: udhaar_key}
+        self.names = {1: pretty_key(text_key), 2: pretty_key(udhaar_key)}
         self.fake_mic = fake_mic  # testing only: use this WAV file instead of the microphone
         self.log_keys = log_keys
         self.last_key = None  # for --log-keys: skip the repeats Windows sends while a key is held
@@ -312,7 +355,9 @@ class App:
         held = time.time() - started
         print(f"[hotkey] {self.names[hotkey_id]} released after {held:.1f}s")
         if held < MIN_SECONDS:
-            self.toast("Too short. Hold the keys while you speak.")
+            note = f"Hold the key while you speak (you held it {held:.1f}s)."
+            print(note)
+            self.toast(note)
             return
         if self.fake_mic:
             with open(self.fake_mic, "rb") as file:
@@ -390,8 +435,10 @@ class App:
         print("\nStopped.")
 
 
-TEXT_KEY = "ctrl+alt+space"
-TEXT_KEY_BACKUPS = ("ctrl+alt+t", "ctrl+shift+space", "f9")  # tried in order when another program has the key
+# The one place the default keys are set. The startup text and --help are built from these.
+TEXT_KEY = "ctrl+alt+e"  # E for English
+TEXT_KEY_BACKUPS = ("ctrl+alt+t", "ctrl+shift+space")  # tried in order when another program has the key
+UDHAAR_KEY = "ctrl+alt+u"
 TEST_SECONDS = 3
 
 
@@ -445,7 +492,7 @@ def main():
     parser = argparse.ArgumentParser(description="Vaani hold-to-talk hotkeys (Windows).")
     parser.add_argument("--text-key", help=f"dictate and paste (default {TEXT_KEY}, "
                                            f"then {' or '.join(TEXT_KEY_BACKUPS)} if it is taken)")
-    parser.add_argument("--udhaar-key", default="ctrl+alt+u", help="save an udhaar entry (default ctrl+alt+u)")
+    parser.add_argument("--udhaar-key", default=UDHAAR_KEY, help=f"save an udhaar entry (default {UDHAAR_KEY})")
     parser.add_argument("--test", action="store_true",
                         help="record 3 seconds, print the transcript and English, paste nothing")
     parser.add_argument("--log-keys", action="store_true",
@@ -465,8 +512,8 @@ def main():
                 break
             text_key = backup
         if text_key != TEXT_KEY:
-            print(f"Note: another program on this PC already uses {TEXT_KEY}, so Windows never passes it "
-                  f"to Vaani. Use {text_key} for text instead.")
+            print(f"Note: another program on this PC already uses {pretty_key(TEXT_KEY)}, so Windows never "
+                  f"passes it to Vaani. Use {pretty_key(text_key)} for English instead.")
     try:
         App(text_key, args.udhaar_key, args.fake_mic, args.log_keys).run()
     except ValueError as error:
