@@ -31,7 +31,7 @@ Students, shopkeepers, and professionals who think and speak in Hinglish/Hindi/M
 
 ### Pages
 The left sidebar (a top bar on a phone) has four pages:
-- **Voice**: the mic. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows the detected language and two cards, Original and English, each with Copy. The Original card appears as soon as speech-to-text finishes; the English card says "Writing English…" until the cleanup is done. If you spoke plain English, the cleanup step is skipped.
+- **Voice**: the mic. A 4-step line (Record, Detect, Transcribe, English) lights up as each real step finishes, and shows which service did it. The result shows the detected language and two cards, Original and English, each with Copy. The Original card appears as soon as speech-to-text finishes; the English card says "Writing English…" until the cleanup is done. If you spoke plain English, the cleanup step is skipped. Under the recorder, **Recent** shows your last 3 results from this browser's History.
 - **Udhaar book** (`/book`): who owes what. Click a name for the full statement.
 - **History** and **Keys**: below.
 

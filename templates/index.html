@@ -4,6 +4,13 @@
   .recorder { max-width: none; padding: 40px 28px 26px; text-align: center; }
   .result-slot { margin-top: 24px; }
   .result-slot:empty { display: none; }
+  .recent { margin-top: 36px; }
+  .recent-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 12px; }
+  .recent-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.35rem; }
+  .recent-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .recent-item { padding: 16px 18px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--card) 70%, transparent); }
+  .recent-english { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .recent-meta { margin: 8px 0 0; color: var(--muted); font-size: 0.85rem; }
 
   /* Live progress: Record, Detect, Transcribe, English. Driven by real pipeline events. */
   .steps {
@@ -114,7 +121,7 @@
       {% endfor %}
     </ol>
 
-    <p class="langs"><span class="lead">Works now:</span> <span class="chip">Hindi</span> <span class="chip">Marathi</span> <span class="chip">English</span></p>
+    <p class="langs"><span class="lead">Works now:</span> <span class="chip">Hindi</span> <span class="chip">Marathi</span> <span class="chip">English</span> <span class="chip">Hinglish</span></p>
     <p class="langs"><span class="lead">Coming soon:</span> <span class="chip soon-chip">Tamil</span> <span class="chip soon-chip">Telugu</span> <span class="chip soon-chip">Kannada</span> <span class="chip soon-chip">Punjabi</span> <span class="chip soon-chip">Gujarati</span></p>
 
     <!-- Backup only: shown when the microphone can't be used. -->
@@ -128,6 +135,15 @@
   </section>
 
   <div class="result-slot" id="result-slot" aria-live="polite">{% if result %}{% include "_result.html" %}{% endif %}</div>
+
+  {# Filled from this browser's own history; stays hidden until there is something to show. #}
+  <section class="recent" id="recent" aria-labelledby="recent-title" hidden>
+    <div class="recent-head">
+      <h2 id="recent-title">Recent</h2>
+      <a class="details" href="{{ url_for('history') }}">See all in History</a>
+    </div>
+    <ol class="recent-list" id="recent-list"></ol>
+  </section>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -169,7 +185,7 @@
     // --- History: keep each result in this browser (latest 50). Nothing is written on the server. ---
     function saveHistory() {
       var data = document.getElementById("result-data");
-      if (!data) return;
+      if (!data) { showRecent(); return; }
       try {
         var item = JSON.parse(data.textContent);
         var history = JSON.parse(localStorage.getItem("vaani.history") || "[]");
@@ -178,6 +194,36 @@
         history.unshift(item);
         localStorage.setItem("vaani.history", JSON.stringify(history.slice(0, 50)));
       } catch (error) { /* storage blocked or full: the result still shows */ }
+      showRecent();
+    }
+
+    // --- Recent: the last 3 results from this browser's history, under the recorder ---
+    function showRecent() {
+      var box = document.getElementById("recent"), list = document.getElementById("recent-list");
+      var items = [];
+      try { items = JSON.parse(localStorage.getItem("vaani.history") || "[]"); } catch (error) { items = []; }
+      // The result already on screen is not repeated below it.
+      var current = document.getElementById("result-data");
+      var currentId = null;
+      try { currentId = current ? JSON.parse(current.textContent).id : null; } catch (error) { currentId = null; }
+      items = items.filter(function (item) { return item.id !== currentId && item.english; }).slice(0, 3);
+      list.innerHTML = "";
+      items.forEach(function (item) {
+        var row = document.createElement("li");
+        row.className = "recent-item";
+        var text = document.createElement("p");
+        text.className = "recent-english";
+        text.textContent = item.english;
+        var meta = document.createElement("p");
+        meta.className = "recent-meta";
+        var date = new Date(item.time);
+        meta.textContent = [isNaN(date) ? "" : date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+                            item.languages || ""].filter(Boolean).join(" · ");
+        row.appendChild(text);
+        row.appendChild(meta);
+        list.appendChild(row);
+      });
+      box.hidden = items.length === 0;
     }
     saveHistory();
 

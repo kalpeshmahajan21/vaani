@@ -63,7 +63,7 @@
           state.innerHTML = "Saved in this browser: <code></code>. This one is used instead of the server's.";
           state.querySelector("code").textContent = mask(saved);
         } else if (state.getAttribute("data-in-env") === "yes") {
-          state.textContent = "Not set here. The server's own key (.env) is used.";
+          state.textContent = "Not set here, so the server's own key (.env) is used.";
         } else {
           state.textContent = "Key not set.";
         }
