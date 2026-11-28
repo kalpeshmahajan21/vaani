@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vaani</title>
+  <style>
+    :root {
+      --accent: #166534;
+      --accent-soft: #f0f7f2;
+      --text: #1a1a1a;
+      --muted: #5f6368;
+      --line: #e3e6e8;
+      --warn-bg: #fff8e6;
+      --warn-line: #f0d48a;
+      --error: #a12d2d;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    .recorder {
+      border: 1px solid var(--line); border-radius: 12px; padding: 28px 20px 20px;
+      text-align: center;
+    }
+    .record {
+      display: inline-flex; align-items: center; gap: 12px;
+      padding: 14px 30px; border-radius: 999px; font-size: 1.05rem;
+    }
+    .record .dot {
+      width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.85);
+    }
+    .record.recording { background: #ffffff; color: #c62828; box-shadow: inset 0 0 0 2px #c62828; }
+    .record.recording .dot { background: #e53935; animation: pulse 1.1s ease-in-out infinite; }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.55); }
+      50% { box-shadow: 0 0 0 7px rgba(229, 57, 53, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) { .record.recording .dot { animation: none; } }
+    .status { margin: 14px 0 4px; font-variant-numeric: tabular-nums; }
+    .recorder .hint { margin: 0; }
+    #upload-form { margin-top: 16px; }
+    body {
+      margin: 0;
+      background: #ffffff;
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+      line-height: 1.55;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: 56px 16px 72px; }
+    h1 { margin: 0; font-size: 2.4rem; letter-spacing: -0.02em; color: var(--accent); }
+    .tagline { margin: 8px 0 32px; color: var(--muted); font-size: 1.05rem; }
+    .notice {
+      background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 10px;
+      padding: 14px 16px; margin-bottom: 24px;
+    }
+    .notice code { font-size: 0.9em; }
+    form {
+      border: 1px solid var(--line); border-radius: 12px; padding: 20px;
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    }
+    input[type=file] { flex: 1 1 260px; min-width: 0; font: inherit; }
+    button {
+      background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+      padding: 10px 22px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.9rem; }
+    section { margin-top: 32px; }
+    h2 {
+      font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); margin: 0 0 6px;
+    }
+    .block { margin-bottom: 22px; }
+    .text { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+    .meta { color: var(--muted); font-size: 0.85rem; }
+    .error { color: var(--error); font-weight: 500; }
+    .card { background: var(--accent-soft); border-radius: 12px; padding: 16px 18px; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 10px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; font-weight: 500; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.total td { border-bottom: 0; font-weight: 700; color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Vaani</h1>
+  <p class="tagline">Speak naturally in Hindi, Marathi, or English. Get clean text, and track shop credit by voice.</p>
+
+  {% if missing %}
+  <div class="notice">
+    <strong>API key not set — see README to add your own.</strong><br>
+    Missing: {% for name in missing %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="recorder" id="recorder">
+    <button type="button" id="record" class="record" aria-pressed="false" {% if missing %}disabled{% endif %}>
+      <span class="dot" aria-hidden="true"></span><span id="record-label">Start recording</span>
+    </button>
+    <p class="status" id="status" aria-live="polite">Click to record, click again to stop. Up to 30 seconds.</p>
+    <p class="hint">Try: "Ramesh ne paanch sau rupaye ka gehu udhaar liya."</p>
+  </div>
+
+  <!-- Backup only: shown when the microphone can't be used. Recordings are sent through this same form. -->
+  <form method="post" enctype="multipart/form-data" id="upload-form" hidden>
+    <p class="hint" id="fallback-reason">Or upload a voice clip instead.</p>
+    <input type="file" name="audio" id="audio-input" accept="audio/*" aria-label="Audio clip" {% if missing %}disabled{% endif %} required>
+    <button type="submit" id="submit" {% if missing %}disabled{% endif %}>Transcribe</button>
+    <p class="hint">A short voice clip (up to 30 seconds): WAV, MP3, M4A or OGG.</p>
+  </form>
+  <noscript><style>#upload-form { display: flex !important; } #recorder { display: none; }</style></noscript>
+
+  {% if result %}
+  <section aria-live="polite">
+    {% if result.error %}
+      <p class="error">{{ result.error }}</p>
+    {% else %}
+      <div class="block">
+        <h2>Original</h2>
+        <p class="text" lang="mul">{{ result.original }}</p>
+      </div>
+      <div class="block">
+        <h2>English</h2>
+        <p class="text">{{ result.english }}</p>
+      </div>
+      <p class="meta">Languages: {{ result.languages }} · {{ result.providers }}</p>
+
+      {% if result.entry %}
+      <div class="block card">
+        <h2>Shop entry</h2>
+        <dl>
+          <dt>Customer</dt><dd>{{ result.entry.name or "—" }}</dd>
+          <dt>Type</dt><dd>{{ "Took on credit" if result.entry.type == "credit" else "Paid back" }}</dd>
+          <dt>Amount</dt><dd>{% if result.entry.amount %}₹{{ "{:,.0f}".format(result.entry.amount) }}{% elif result.entry.paid_all %}Everything owed{% else %}—{% endif %}</dd>
+          <dt>Item</dt><dd>{{ result.entry.item or "—" }}</dd>
+        </dl>
+        <p class="meta">{{ result.entry_note }}</p>
+      </div>
+      {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% set rows = result.ledger if result and result.ledger is defined else ledger %}
+  {% set sum = result.total if result and result.total is defined else total %}
+  {% if rows %}
+  <section>
+    <h2>Credit book</h2>
+    <table>
+      {% for name, amount in rows %}
+      <tr>
+        <td>{{ name }}</td>
+        <td class="amount">{% if amount > 0 %}owes ₹{{ "{:,.0f}".format(amount) }}{% elif amount < 0 %}₹{{ "{:,.0f}".format(-amount) }} advance{% else %}paid up{% endif %}</td>
+      </tr>
+      {% endfor %}
+      <tr class="total"><td>Total owed</td><td class="amount">₹{{ "{:,.0f}".format(sum) }}</td></tr>
+    </table>
+  </section>
+  {% endif %}
+</main>
+<script>
+  (function () {
+    var MAX_SECONDS = 30;
+    var form = document.getElementById("upload-form");
+    var fileInput = document.getElementById("audio-input");
+    var recordButton = document.getElementById("record");
+    var label = document.getElementById("record-label");
+    var statusLine = document.getElementById("status");
+    var recorder = null, chunks = [], timer = null, stopTimer = null, startedAt = 0;
+
+    // Show that work is happening; transcription takes a few seconds.
+    form.addEventListener("submit", function () {
+      var button = document.getElementById("submit");
+      button.disabled = true;
+      button.textContent = "Working…";
+    });
+
+    function showFallback(reason) {
+      document.getElementById("fallback-reason").textContent = reason;
+      form.hidden = false;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      recordButton.disabled = true;
+      statusLine.textContent = "Recording isn't available in this browser.";
+      showFallback("Upload a voice clip instead.");
+      return;
+    }
+
+    function clock(seconds) {
+      return "0:" + String(Math.min(seconds, MAX_SECONDS)).padStart(2, "0");
+    }
+
+    function pickType() {
+      var types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+      for (var i = 0; i < types.length; i++) {
+        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) return types[i];
+      }
+      return "";
+    }
+
+    function start() {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        var type = pickType();
+        recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+        chunks = [];
+        recorder.ondataavailable = function (event) { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = function () {
+          stream.getTracks().forEach(function (track) { track.stop(); });
+          send(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
+        };
+        recorder.start();
+        startedAt = Date.now();
+        recordButton.classList.add("recording");
+        recordButton.setAttribute("aria-pressed", "true");
+        label.textContent = "Stop recording";
+        statusLine.textContent = "Recording… 0:00 / " + clock(MAX_SECONDS);
+        timer = setInterval(function () {
+          var seconds = Math.floor((Date.now() - startedAt) / 1000);
+          statusLine.textContent = "Recording… " + clock(seconds) + " / " + clock(MAX_SECONDS);
+        }, 250);
+        stopTimer = setTimeout(stop, MAX_SECONDS * 1000);  // same 30-second limit as uploads
+      }).catch(function (error) {
+        statusLine.textContent = error && error.name === "NotAllowedError"
+          ? "Microphone access was blocked."
+          : "Couldn't open a microphone.";
+        showFallback("You can upload a voice clip instead.");
+      });
+    }
+
+    function stop() {
+      clearInterval(timer);
+      clearTimeout(stopTimer);
+      recordButton.classList.remove("recording");
+      recordButton.setAttribute("aria-pressed", "false");
+      recordButton.disabled = true;
+      label.textContent = "Working…";
+      statusLine.textContent = "Transcribing your recording…";
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    }
+
+    function send(blob) {
+      if (!blob.size) {
+        recordButton.disabled = false;
+        label.textContent = "Start recording";
+        statusLine.textContent = "Nothing was recorded. Please try again.";
+        return;
+      }
+      var ext = blob.type.indexOf("ogg") >= 0 ? "ogg" : blob.type.indexOf("mp4") >= 0 ? "m4a" : "webm";
+      var file = new File([blob], "recording." + ext, { type: blob.type });
+      try {
+        // Put the recording into the upload form and submit it: exactly the same request as a file upload.
+        var transfer = new DataTransfer();
+        transfer.items.add(file);
+        fileInput.files = transfer.files;
+        form.submit();
+      } catch (error) {
+        // Older browsers can't fill a file input from code: send the same form fields with fetch.
+        var data = new FormData();
+        data.append("audio", file);
+        fetch(form.action || window.location.href, { method: "POST", body: data })
+          .then(function (response) { return response.text(); })
+          .then(function (page) { document.open(); document.write(page); document.close(); });
+      }
+    }
+
+    recordButton.addEventListener("click", function () {
+      if (recorder && recorder.state === "recording") stop(); else start();
+    });
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+services:
+  vaani:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false  # the page still loads without keys and says which ones are missing
+    volumes:
+      - vaani-data:/app/web_data  # keeps the web credit book between restarts
+    restart: unless-stopped
+
+volumes:
+  vaani-data:

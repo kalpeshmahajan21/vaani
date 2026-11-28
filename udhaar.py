@@ -37,6 +37,9 @@ ENTRY_PROMPT = (
     "empty if the sentence is not a credit or payment entry at all.\n"
     "- paid_all: true only if the customer clearly paid back everything they owed "
     "(सगळे पैसे दिले, poora hisaab clear); otherwise false.\n"
+    "If the customer bought something and paid part of the price on the spot, it is one 'credit' "
+    "entry and amount is only the part still unpaid: the amount said to be left on udhaar, or else "
+    "the price minus what was paid now (300 ka liya, 100 diye = 200). Never the full price.\n"
     "Do not guess missing values; leave them empty.\n\n"
 )
 
@@ -187,17 +190,25 @@ def record_entry():
         print(message)
         return
     print(f"\nEntry: {entry.model_dump()}")
-    if entry.type is None or not entry.name:
-        print("This doesn't look like an udhaar entry (no customer or no credit/payment). Nothing saved.")
-    elif entry.type == "credit" and entry.amount is None:
-        print("I heard a credit entry but no amount. Nothing saved; please say it again with the amount.")
-    elif entry.type == "paid" and entry.amount is None and not entry.paid_all:
-        print("I heard a payment but no amount, and not that everything was paid. "
-              "Nothing saved; please say it again with the amount.")
+    problem = entry_problem(entry)
+    if problem:
+        print(problem)
     else:
         name = save_entry(entry, original)
         print(f"Saved for {name} in {LEDGER_FILE}")
     show_list()
+
+
+def entry_problem(entry):
+    # Why this entry must not be saved, or None if it is fine. Never guess with money.
+    if entry.type is None or not entry.name:
+        return "This doesn't look like an udhaar entry (no customer or no credit/payment). Nothing saved."
+    if entry.type == "credit" and entry.amount is None:
+        return "I heard a credit entry but no amount. Nothing saved; please say it again with the amount."
+    if entry.type == "paid" and entry.amount is None and not entry.paid_all:
+        return ("I heard a payment but no amount, and not that everything was paid. "
+                "Nothing saved; please say it again with the amount.")
+    return None
 
 
 if __name__ == "__main__":
