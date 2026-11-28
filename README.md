@@ -102,10 +102,10 @@ Keep that window open, then:
 
 | Hold, speak, let go | What happens |
 |---|---|
-| **Ctrl+Alt+E** (E for English) | The clean English is pasted where you are typing, and is also on the clipboard. |
-| **Ctrl+Alt+U** (U for udhaar) | The entry is saved in `udhaar.json`, and a note shows "Saved: name, amount". |
+| **Ctrl+Alt** | The clean English is pasted where you are typing, and is also on the clipboard. |
+| **Ctrl+Shift+Alt** | The entry is saved in `udhaar.json`, and a note shows "Saved: name, amount". |
 
-Hold the keys for the whole time you speak. If you let go in under 1 second, Vaani prints `Hold the key while you speak (you held it 0.4s).` and does nothing else.
+Hold only those keys, for the whole time you speak. Recording starts after 0.4 seconds of holding, so normal shortcuts that use the same keys (Ctrl+Alt+Del, Ctrl+Shift+T, AltGr+4 for ₹) never start a recording. If you press any other key while recording, the recording is dropped. For udhaar, press all three keys together. If you let go in under 1 second, Vaani shows `Hold the keys while you speak (you held them 0.6s).` and does nothing else.
 
 When you press the keys, a soft chime plays (`sounds/hotkey-start.wav`) and a small dark-green pill appears just above the taskbar. It says what is happening: "Listening…", then "Writing English…" after you let go, and the Vaani logo's wave inside it moves with your voice. When the English is pasted, the pill simply fades away; an udhaar entry shows "Saved: …". The pill never takes the keyboard focus, and clicks pass through it. A recording can be up to 30 seconds.
 
@@ -115,13 +115,13 @@ It uses the same fallback chain and the same customer-name hint as the web page.
 **The startup text is the source of truth.** Vaani prints the keys it really uses, taken from the code (`TEXT_KEY`, `UDHAAR_KEY` in `hotkey.py`):
 
 ```
-Vaani hotkey running. Hold Ctrl+Alt+E to speak.
-  Hold Ctrl+Alt+U, speak, let go: the entry is saved in the udhaar book.
-[hotkey] Ctrl+Alt+E is ready.
-[hotkey] Ctrl+Alt+U is ready.
+Vaani hotkey running. Hold Ctrl+Alt to speak.
+  Hold Ctrl+Shift+Alt, speak, let go: the entry is saved in the udhaar book.
+[hotkey] Ctrl+Alt is ready.
+[hotkey] Ctrl+Shift+Alt is ready.
 ```
 
-If another program already uses Ctrl+Alt+E, Windows never passes it to Vaani. Vaani says so at start and uses Ctrl+Alt+T instead, then Ctrl+Shift+Space. Windows does not say which program holds a key. To choose your own keys: `python hotkey.py --text-key "ctrl+alt+d" --udhaar-key "ctrl+alt+u"`. F keys work too (`--text-key f8`), but on many laptops the F row controls brightness or sound and needs **Fn**.
+To choose your own keys: `python hotkey.py --text-key "ctrl+shift" --udhaar-key "shift+alt"` (two or three of Ctrl, Shift, Alt, held alone), or a key with them, like `--text-key "ctrl+alt+e"`. F keys work too (`--text-key f8`), but on many laptops the F row controls brightness or sound and needs **Fn**. If another program already uses a key like Ctrl+Alt+E, Windows never passes it to Vaani, and Vaani says so at start.
 
 How the text gets in: in a classic Windows text box (Notepad, WordPad, many forms), Vaani pastes it straight into the box. Everywhere else (browsers, WhatsApp) it presses Ctrl+V for you. It only does that in the window you were in when you pressed the key. If you switched to another window meanwhile, nothing is pasted, and the window says the English is on the clipboard, so you can press Ctrl+V yourself.
 

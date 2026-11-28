@@ -1,15 +1,16 @@
-"""Vaani hotkeys for Windows: hold a key, speak, let go.
+"""Vaani hotkeys for Windows: hold the keys, speak, let go.
 
-  Ctrl+Alt+E      English: the clean English is pasted into the window you are typing in
-                  (and left on the clipboard). If another program already uses it,
-                  Ctrl+Alt+T is used, then Ctrl+Shift+Space.
-  Ctrl+Alt+U      udhaar: the sentence is saved in the udhaar book (udhaar.json), with a
+  Ctrl+Alt        English: the clean English is pasted into the window you are typing in
+                  (and left on the clipboard).
+  Ctrl+Shift+Alt  udhaar: the sentence is saved in the udhaar book (udhaar.json), with a
                   "Saved: name, amount" note.
-The real keys in use are printed at start (from TEXT_KEY / UDHAAR_KEY below).
+Hold only those keys. Recording starts after 0.4 seconds, so normal shortcuts that use them
+(Ctrl+Alt+Del, Ctrl+Shift+T, AltGr+4 for the rupee sign) never start a recording. Pressing any
+other key while recording cancels it. The real keys in use are printed at start.
 
 Run:  python hotkey.py          (keep the window open; Ctrl+C to stop)
       python hotkey.py --test   (record 3 seconds, print the transcript and English, no paste)
-Options: --text-key "ctrl+alt+e"  --udhaar-key "ctrl+alt+u"
+Options: --text-key "ctrl+alt"  --udhaar-key "ctrl+shift+alt"  (or a key like "ctrl+alt+e", "f9")
          --log-keys  (print every key press and release in this window, to find a key problem)
 
 Uses the same pipeline as transcribe.py and udhaar.py; only the recording and the
@@ -62,7 +63,7 @@ kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
 kernel32.GlobalLock.restype = ctypes.c_void_p
 kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
 
-# Low-level keyboard hook, only for --log-keys.
+# Low-level keyboard hook: sees Ctrl/Alt/Shift being held (and prints keys for --log-keys).
 HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
 user32.SetWindowsHookExW.restype = ctypes.c_void_p
@@ -100,13 +101,22 @@ VK_V = 0x56
 KEYEVENTF_KEYUP = 0x0002
 
 
+HOLD_DELAY = 0.4  # seconds the keys must be held, alone, before recording starts
+
+
 def parse_hotkey(text):
     # "ctrl+alt+space" -> (RegisterHotKey modifier flags, the main key's code, the modifier key codes)
-    *mods, key = [part.strip().lower() for part in text.split("+")]
+    # "ctrl+alt"       -> (0, None, the modifier key codes): held on their own, no main key
+    parts = [part.strip().lower() for part in text.split("+")]
+    if len(parts) >= 2 and all(part in MODIFIERS and part != "win" for part in parts):
+        if len(set(parts)) != len(parts):
+            raise ValueError(f"'{text}': each key once, e.g. ctrl+alt")
+        return 0, None, [MODIFIERS[part][1] for part in parts]
+    *mods, key = parts
     is_function_key = key.startswith("f") and key[1:].isdigit()
     if (not mods and not is_function_key) or any(mod not in MODIFIERS for mod in mods):
-        raise ValueError(f"'{text}': use ctrl, alt, shift or win, then one key (e.g. ctrl+alt+space), "
-                         "or an F key on its own (e.g. f9)")
+        raise ValueError(f"'{text}': hold two or three of ctrl, alt, shift (e.g. ctrl+alt), or use "
+                         "ctrl, alt, shift or win and one key (e.g. ctrl+alt+e), or an F key (e.g. f9)")
     if key == "space":
         vk = 0x20
     elif len(key) == 1 and key.isalnum():
@@ -131,29 +141,72 @@ def is_down(vk):
     return bool(user32.GetAsyncKeyState(vk) & 0x8000)
 
 
-def listen_for_hotkeys(hotkeys, events, log_keys=False):
+class HeldKeys:
+    """Which of Ctrl, Alt, Shift and Win are held right now, and whether any other key was
+    pressed while they were. Filled in by the keyboard hook; read by the main loop."""
+    NAMES = {0x10: "shift", 0xA0: "shift", 0xA1: "shift", 0x11: "ctrl", 0xA2: "ctrl", 0xA3: "ctrl",
+             0x12: "alt", 0xA4: "alt", 0xA5: "alt", 0x5B: "win", 0x5C: "win"}
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.held = set()
+        self.combo, self.since = frozenset(), 0.0
+        self.spoiled = False   # another key was pressed: this is a shortcut, not speech
+        self.used = False      # this hold already started a recording
+        self.last_other = 0.0  # when a non-modifier key was last pressed
+
+    def key(self, vk, down):
+        with self.lock:
+            name = self.NAMES.get(vk)
+            now = time.time()
+            if name:
+                if down:
+                    self.held.add(name)
+                else:
+                    self.held.discard(name)
+            elif down:
+                self.spoiled, self.last_other = True, now
+            combo = frozenset(self.held)
+            if combo != self.combo:
+                self.combo, self.since, self.used = combo, now, False
+            if not self.held:
+                self.spoiled = False
+
+    def ready(self, wanted):
+        # True once, when exactly `wanted` has been held alone for HOLD_DELAY seconds.
+        with self.lock:
+            if (self.combo == wanted and not self.spoiled and not self.used
+                    and time.time() - self.since >= HOLD_DELAY):
+                self.used = True
+                return True
+            return False
+
+
+def listen_for_hotkeys(hotkeys, events, held_keys, log_keys=False):
     # Runs in its own thread: Windows sends hotkey presses to the thread that registered them.
-    # Registered hotkeys are swallowed, so the key press doesn't also type into your window.
+    # Registered hotkeys (a key like ctrl+alt+e) are swallowed, so they don't also type into
+    # your window. Held keys (ctrl+alt) are only watched, never swallowed.
     for hotkey_id, (_, (flags, vk, _)) in hotkeys.items():
-        if user32.RegisterHotKey(None, hotkey_id, flags | MOD_NOREPEAT, vk):
+        if vk is None or user32.RegisterHotKey(None, hotkey_id, flags | MOD_NOREPEAT, vk):
             events.put(("registered", hotkey_id))
         else:
             events.put(("taken", hotkey_id))
-    if log_keys:
-        # Every key press and release goes to the console only (never to a file).
-        def on_key(code, kind, info):
-            if code == 0:
-                key = ctypes.cast(info, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                if kind in (0x0100, 0x0104):    # WM_KEYDOWN, WM_SYSKEYDOWN
-                    events.put(("key", (key.vkCode, "down")))
-                elif kind in (0x0101, 0x0105):  # WM_KEYUP, WM_SYSKEYUP
-                    events.put(("key", (key.vkCode, "up")))
-            return user32.CallNextHookEx(None, code, kind, info)
 
-        listen_for_hotkeys.hook_proc = HOOKPROC(on_key)  # keep a reference, or Python frees it
-        if not user32.SetWindowsHookExW(13, listen_for_hotkeys.hook_proc,
-                                        kernel32.GetModuleHandleW(None), 0):  # WH_KEYBOARD_LL
-            events.put(("no-log", 0))
+    def on_key(code, kind, info):
+        if code == 0:
+            key = ctypes.cast(info, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+            down = kind in (0x0100, 0x0104)              # WM_KEYDOWN, WM_SYSKEYDOWN
+            if down or kind in (0x0101, 0x0105):         # WM_KEYUP, WM_SYSKEYUP
+                if not key.flags & 0x10:                 # skip keys Vaani itself sends (the paste)
+                    held_keys.key(key.vkCode, down)
+                if log_keys:  # to the console only, never to a file
+                    events.put(("key", (key.vkCode, "down" if down else "up")))
+        return user32.CallNextHookEx(None, code, kind, info)
+
+    listen_for_hotkeys.hook_proc = HOOKPROC(on_key)  # keep a reference, or Python frees it
+    if not user32.SetWindowsHookExW(13, listen_for_hotkeys.hook_proc,
+                                    kernel32.GetModuleHandleW(None), 0):  # WH_KEYBOARD_LL
+        events.put(("no-hook", 0))
     message = wintypes.MSG()
     while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
         if message.message == WM_HOTKEY:
@@ -297,6 +350,13 @@ class App:
         self.names = {1: pretty_key(text_key), 2: pretty_key(udhaar_key)}
         self.fake_mic = fake_mic  # testing only: use this WAV file instead of the microphone
         self.log_keys = log_keys
+        self.held_keys = HeldKeys()
+        # Held-key hotkeys: the set of keys to hold, e.g. {"ctrl", "alt"}.
+        self.hold_sets = {hotkey_id: frozenset(part.strip().lower() for part in key.split("+"))
+                          for hotkey_id, key in ((1, text_key), (2, udhaar_key))
+                          if self.hotkeys[hotkey_id][1][1] is None}
+        if len(set(self.hold_sets.values())) < len(self.hold_sets):
+            raise ValueError("The English and udhaar keys must be different.")
         self.last_key = None  # for --log-keys: skip the repeats Windows sends while a key is held
         self.events = queue.Queue()
         self.results = queue.Queue()
@@ -342,17 +402,33 @@ class App:
         self.recording = (hotkey_id, stream, chunks, time.time(), user32.GetForegroundWindow())
         print(f"[hotkey] {self.names[hotkey_id]} pressed: recording")
         chime()
+        if self.hotkeys[hotkey_id][1][1] is None and is_down(0x12):
+            # Alt is held: tap an unused key code (0xE8) so letting go of Alt doesn't open the
+            # window's menu or switch the keyboard language. Nothing is typed.
+            user32.keybd_event(0xE8, 0, 0, 0)
+            user32.keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0)
         mode = self.hotkeys[hotkey_id][0]
         self.overlay.listen("Listening…" if mode == "text" else "Udhaar: say the entry")
 
     def watch_key(self):
         # While recording: stop when the main key is let go, or at the 30-second limit.
         hotkey_id, stream, chunks, started, window = self.recording
-        _, (_, vk, _) = self.hotkeys[hotkey_id]
+        _, (_, vk, mod_vks) = self.hotkeys[hotkey_id]
         if self.fake_levels is not None:  # testing: move the pill's wave with the fake clip's loudness
             index = int((time.time() - started) * 20)
             self.overlay.level = float(self.fake_levels[index]) if index < len(self.fake_levels) else 0.0
-        if is_down(vk) and time.time() - started < MAX_SECONDS:
+        if vk is None and self.held_keys.last_other > started:
+            # Another key was pressed while holding: that was a shortcut, not speech. Drop it.
+            self.recording = None
+            self.overlay.level = 0.0
+            if stream is not None:
+                stream.stop()
+                stream.close()
+            self.overlay.hide()
+            print(f"[hotkey] {self.names[hotkey_id]}: another key was pressed, so nothing was recorded")
+            return
+        still_held = all(is_down(m) for m in mod_vks) if vk is None else is_down(vk)
+        if still_held and time.time() - started < MAX_SECONDS:
             return
         self.recording = None
         self.overlay.level = 0.0
@@ -362,7 +438,7 @@ class App:
         held = time.time() - started
         print(f"[hotkey] {self.names[hotkey_id]} released after {held:.1f}s")
         if held < MIN_SECONDS:
-            note = f"Hold the key while you speak (you held it {held:.1f}s)."
+            note = f"Hold the keys while you speak (you held them {held:.1f}s)."
             print(note)
             self.toast(note)
             return
@@ -396,8 +472,9 @@ class App:
                           f"Pick another with --text-key / --udhaar-key.")
                 elif kind == "registered":
                     print(f"[hotkey] {self.names[hotkey_id]} is ready.")
-                elif kind == "no-log":
-                    print("Could not start the key log (--log-keys); the hotkeys still work.")
+                elif kind == "no-hook":
+                    print("Could not watch the keyboard, so held keys like Ctrl+Alt will not work. "
+                          "Use a key instead, e.g. --text-key ctrl+alt+e --udhaar-key ctrl+alt+u")
                 elif kind == "key":
                     vk, state = hotkey_id
                     if (vk, state) != self.last_key:
@@ -407,6 +484,11 @@ class App:
                     self.start(hotkey_id)
         except queue.Empty:
             pass
+        if self.recording is None:
+            for hotkey_id, wanted in self.hold_sets.items():
+                if self.held_keys.ready(wanted):
+                    self.start(hotkey_id)
+                    break
         if self.recording is not None:
             self.watch_key()
         try:
@@ -428,13 +510,15 @@ class App:
         self.root.after(POLL_MS, self.tick)
 
     def run(self):
-        threading.Thread(target=listen_for_hotkeys, args=(self.hotkeys, self.events, self.log_keys),
+        threading.Thread(target=listen_for_hotkeys, args=(self.hotkeys, self.events, self.held_keys, self.log_keys),
                          daemon=True).start()
         print(f"Vaani hotkey running. Hold {self.names[1]} to speak.")
         print("  Let go: the English is pasted where you are typing.")
         if self.names[1].split("+")[-1].startswith("f"):
             print(f"  On many laptops the F keys control brightness or sound: then hold Fn+{self.names[1]}.")
         print(f"  Hold {self.names[2]}, speak, let go: the entry is saved in the udhaar book.")
+        if self.hold_sets:
+            print("  Hold only those keys. Any other key pressed with them cancels the recording.")
         if self.log_keys:
             print("  Key log is on: every key press and release is shown here (not saved).")
         print("  Keep this window open. Press Ctrl+C here to stop.")
@@ -447,9 +531,8 @@ class App:
 
 
 # The one place the default keys are set. The startup text and --help are built from these.
-TEXT_KEY = "ctrl+alt+e"  # E for English
-TEXT_KEY_BACKUPS = ("ctrl+alt+t", "ctrl+shift+space")  # tried in order when another program has the key
-UDHAAR_KEY = "ctrl+alt+u"
+TEXT_KEY = "ctrl+alt"          # hold for English
+UDHAAR_KEY = "ctrl+shift+alt"  # hold for an udhaar entry
 TEST_SECONDS = 3
 
 
@@ -520,19 +603,9 @@ def run_demo():
     print("Demo done.")
 
 
-def is_free(text):
-    # True if no other program has claimed this hotkey yet.
-    flags, vk, _ = parse_hotkey(text)
-    if not user32.RegisterHotKey(None, 99, flags | MOD_NOREPEAT, vk):
-        return False
-    user32.UnregisterHotKey(None, 99)
-    return True
-
-
 def main():
     parser = argparse.ArgumentParser(description="Vaani hold-to-talk hotkeys (Windows).")
-    parser.add_argument("--text-key", help=f"dictate and paste (default {TEXT_KEY}, "
-                                           f"then {' or '.join(TEXT_KEY_BACKUPS)} if it is taken)")
+    parser.add_argument("--text-key", default=TEXT_KEY, help=f"dictate and paste (default {TEXT_KEY})")
     parser.add_argument("--udhaar-key", default=UDHAAR_KEY, help=f"save an udhaar entry (default {UDHAAR_KEY})")
     parser.add_argument("--test", action="store_true",
                         help="record 3 seconds, print the transcript and English, paste nothing")
@@ -550,18 +623,8 @@ def main():
     if args.demo:
         run_demo()
         return
-    text_key = args.text_key
-    if text_key is None:
-        text_key = TEXT_KEY
-        for backup in TEXT_KEY_BACKUPS:
-            if is_free(text_key):
-                break
-            text_key = backup
-        if text_key != TEXT_KEY:
-            print(f"Note: another program on this PC already uses {pretty_key(TEXT_KEY)}, so Windows never "
-                  f"passes it to Vaani. Use {pretty_key(text_key)} for English instead.")
     try:
-        App(text_key, args.udhaar_key, args.fake_mic, args.log_keys).run()
+        App(args.text_key, args.udhaar_key, args.fake_mic, args.log_keys).run()
     except ValueError as error:
         sys.exit(str(error))
 
