@@ -11,6 +11,7 @@ import ctypes
 import math
 import os
 import time
+import traceback
 from ctypes import wintypes
 
 import numpy as np
@@ -220,7 +221,15 @@ class Overlay:
             self.visible = self.ticking = False
             self.mode, self.hide_at = "idle", None
             return
-        self._present(self.render(now - self.started))
+        try:
+            self._present(self.render(now - self.started))
+        except Exception:
+            # A drawing problem must never leave a frozen pill on screen: hide it and carry on.
+            traceback.print_exc()
+            user32.ShowWindow(self.hwnd, 0)
+            self.visible = self.ticking = False
+            self.mode, self.hide_at, self.text = "idle", None, ""
+            return
         self.root.after(self.FRAME_MS, self._tick)
 
     def _present(self, planes):
@@ -303,7 +312,8 @@ class Overlay:
         pill_h = 34 * s
         settle = smoothstep(0.0, 1.0, np.float32(self.opacity))
         cx, cy = width / 2, 10 * s + pill_h / 2 + (1.0 - settle) * 8 * s  # rises into place
-        x0, x1 = int(cx - pill_w / 2 - 14 * s), int(cx + pill_w / 2 + 14 * s)
+        # Kept inside the window: with a long message the shadow would start left of the edge.
+        x0, x1 = max(0, int(cx - pill_w / 2 - 14 * s)), min(width, int(cx + pill_w / 2 + 14 * s))
         y0, y1 = max(0, int(cy - pill_h / 2 - 12 * s)), min(height, int(cy + pill_h / 2 + 16 * s))
         region = canvas[:, y0:y1, x0:x1]
         py = np.arange(y0, y1, dtype=np.float32)[:, None] + 0.5 - cy

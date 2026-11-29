@@ -366,6 +366,25 @@ def process(mode, wav_bytes):
     return f"Saved: {name}, {amount} {what}", None
 
 
+# Short words for the small pill; the full message is still printed in the console window.
+PILL_NOTES = (
+    ("This doesn't look like an udhaar entry", "Not an udhaar entry. Nothing saved."),
+    ("I heard a credit entry but no amount", "No amount heard. Nothing saved."),
+    ("The whole bill was paid on the spot", "Bill fully paid. Nothing on udhaar."),
+    ("You switched windows", "Window changed. Press Ctrl+V to paste."),
+    ("Couldn't use the microphone", "Microphone not working. See the console."),
+    ("The clipboard is busy", "Clipboard busy. Nothing pasted."),
+)
+
+
+def short_note(text):
+    text = text.strip()
+    for start, short in PILL_NOTES:
+        if text.startswith(start):
+            return short
+    return text
+
+
 class App:
     def __init__(self, text_key, udhaar_key, fake_mic=None, log_keys=False):
         self.hotkeys = {1: ("text", parse_hotkey(text_key)), 2: ("udhaar", parse_hotkey(udhaar_key))}
@@ -399,7 +418,7 @@ class App:
 
     # --- toast: a message in the pill above the taskbar; never takes the keyboard focus ---
     def toast(self, text, seconds=2.6):
-        self.overlay.message(text, seconds)
+        self.overlay.message(short_note(text), seconds)
 
     # --- recording ---
     def start(self, hotkey_id):
