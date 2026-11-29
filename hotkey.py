@@ -102,6 +102,7 @@ KEYEVENTF_KEYUP = 0x0002
 
 
 HOLD_DELAY = 0.4  # seconds the keys must be held, alone, before recording starts
+SWITCH_SECONDS = 1.5  # Shift added to Ctrl+Alt within this time switches English to udhaar
 
 
 def parse_hotkey(text):
@@ -146,13 +147,15 @@ class HeldKeys:
     pressed while they were. Filled in by the keyboard hook; read by the main loop."""
     NAMES = {0x10: "shift", 0xA0: "shift", 0xA1: "shift", 0x11: "ctrl", 0xA2: "ctrl", 0xA3: "ctrl",
              0x12: "alt", 0xA4: "alt", 0xA5: "alt", 0x5B: "win", 0x5C: "win"}
+    CODES = {"shift": (0x10,), "ctrl": (0x11,), "alt": (0x12,), "win": (0x5B, 0x5C)}
 
     def __init__(self):
         self.lock = threading.Lock()
         self.held = set()
+        self.down_at = {}      # when each held key was pressed
         self.combo, self.since = frozenset(), 0.0
         self.spoiled = False   # another key was pressed: this is a shortcut, not speech
-        self.used = False      # this hold already started a recording
+        self.used = False      # a recording started since the keys were last all let go
         self.last_other = 0.0  # when a non-modifier key was last pressed
 
     def key(self, vk, down):
@@ -161,16 +164,35 @@ class HeldKeys:
             now = time.time()
             if name:
                 if down:
+                    if name not in self.held:
+                        self.down_at[name] = now
                     self.held.add(name)
                 else:
                     self.held.discard(name)
             elif down:
                 self.spoiled, self.last_other = True, now
-            combo = frozenset(self.held)
-            if combo != self.combo:
-                self.combo, self.since, self.used = combo, now, False
-            if not self.held:
-                self.spoiled = False
+            self._update(now)
+
+    def _update(self, now):
+        combo = frozenset(self.held)
+        if combo != self.combo:
+            self.combo, self.since = combo, now
+        if not self.held:
+            # Everything let go: the next hold is a fresh start. (Letting go one key at a time
+            # after speaking must not start a second recording.)
+            self.spoiled = self.used = False
+
+    def forget_released(self):
+        # Windows can lose a key-up while the lock screen, Ctrl+Alt+Del or an admin prompt is
+        # in front. A key "held" here but not really down would block the hotkeys, so drop it.
+        # (The hook sees a key a moment before Windows marks it down, so new keys are skipped.)
+        with self.lock:
+            now = time.time()
+            gone = {name for name in self.held if now - self.down_at.get(name, 0) > 0.5
+                    and not any(is_down(code) for code in self.CODES[name])}
+            if gone:
+                self.held -= gone
+                self._update(now)
 
     def ready(self, wanted):
         # True once, when exactly `wanted` has been held alone for HOLD_DELAY seconds.
@@ -407,8 +429,10 @@ class App:
             # window's menu or switch the keyboard language. Nothing is typed.
             user32.keybd_event(0xE8, 0, 0, 0)
             user32.keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0)
-        mode = self.hotkeys[hotkey_id][0]
-        self.overlay.listen("Listening…" if mode == "text" else "Udhaar: say the entry")
+        self.overlay.listen(self.listen_text(hotkey_id))
+
+    def listen_text(self, hotkey_id):
+        return "Listening…" if self.hotkeys[hotkey_id][0] == "text" else "Udhaar: say the entry"
 
     def watch_key(self):
         # While recording: stop when the main key is let go, or at the 30-second limit.
@@ -417,6 +441,17 @@ class App:
         if self.fake_levels is not None:  # testing: move the pill's wave with the fake clip's loudness
             index = int((time.time() - started) * 20)
             self.overlay.level = float(self.fake_levels[index]) if index < len(self.fake_levels) else 0.0
+        if vk is None and time.time() - started < SWITCH_SECONDS:
+            # Ctrl+Alt held, then Shift added a moment later: that was meant as Ctrl+Shift+Alt.
+            combo = self.held_keys.combo
+            for other_id, wanted in self.hold_sets.items():
+                if other_id != hotkey_id and wanted == combo and wanted > self.hold_sets[hotkey_id]:
+                    print(f"[hotkey] {self.names[hotkey_id]} became {self.names[other_id]}")
+                    hotkey_id = other_id
+                    self.recording = (hotkey_id, stream, chunks, started, window)
+                    _, (_, vk, mod_vks) = self.hotkeys[hotkey_id]
+                    self.overlay.listen(self.listen_text(hotkey_id))
+                    break
         if vk is None and self.held_keys.last_other > started:
             # Another key was pressed while holding: that was a shortcut, not speech. Drop it.
             self.recording = None
@@ -485,6 +520,7 @@ class App:
         except queue.Empty:
             pass
         if self.recording is None:
+            self.held_keys.forget_released()
             for hotkey_id, wanted in self.hold_sets.items():
                 if self.held_keys.ready(wanted):
                     self.start(hotkey_id)

@@ -568,6 +568,8 @@
     }
     function scrollToResult() { slot.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" }); }
 
+    var liveStarted = false;  // true once the server has reported its first step for this clip
+
     // Send the clip and follow the real pipeline as it reports each finished step.
     function sendLive(file) {
       var data = new FormData();
@@ -581,6 +583,7 @@
         function handle(line) {
           if (!line.trim()) return;
           var event = JSON.parse(line);
+          liveStarted = true;
           if (event.step === "detect") {
             setStep("detect", "done", "Speech found");
             setStep("transcribe", "active");
@@ -642,7 +645,8 @@
         transfer.items.add(file);
         fileInput.files = transfer.files;
         VaaniKeys.addTo(form);
-        form.submit();
+        // Not form.submit(): the button with id="submit" hides that method inside this form.
+        HTMLFormElement.prototype.submit.call(form);
       } catch (error) {
         ready("Couldn't send the recording. Please upload a clip instead.");
         form.hidden = false;
@@ -652,8 +656,16 @@
     function send(file) {
       if (!window.fetch || !window.ReadableStream) { sendForm(file); return; }
       slot.innerHTML = "";
+      liveStarted = false;
       sendLive(file).catch(function () {
-        // The stream broke (old browser, proxy): the plain form post still works.
+        if (liveStarted) {
+          // The server already started on this clip (and may have saved an udhaar entry), so
+          // sending it again could save the entry twice. Stop here instead.
+          failAtFirstOpenStep();
+          ready("The connection dropped. Check the Udhaar Book before trying again.");
+          return;
+        }
+        // The stream never started (old browser, proxy): the plain form post still works.
         resetSteps();
         setStep("record", "done");
         sendForm(file);

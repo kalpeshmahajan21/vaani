@@ -461,6 +461,17 @@ def restyle():
     return {"english": english, "by": by, "style": style}
 
 
+@app.errorhandler(413)
+def too_big(error):
+    # Over the 10 MB upload limit: a friendly message in the page, not the server's raw error page.
+    result = {"error": "That file is too big (over 10 MB). Please use a shorter clip, under 30 seconds.",
+              "failed": "detect"}
+    if request.path == "/process":
+        return Response(json.dumps({"result": result, "html": render_template("_result.html", result=result)})
+                        + "\n", mimetype="application/x-ndjson")
+    return render_template("index.html", missing=[], result=result, page="voice", summary=book_summary()), 413
+
+
 @app.route("/book")
 def book():
     # The udhaar book: one row per customer. Local data, so it shows with or without keys.
