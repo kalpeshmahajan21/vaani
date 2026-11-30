@@ -70,6 +70,16 @@
   ul.points { counter-reset: point; }
   .small { font-size: 17px; color: var(--muted); }
 
+  /* Slide 3: the Udhaar example and the real Udhaar Book screenshot */
+  .solution { display: grid; grid-template-columns: minmax(0, 34em) minmax(0, 1fr); gap: 28px; align-items: end; }
+  .example { margin: 10px 0 0; padding: 8px 14px; border-left: 3px solid var(--green-600); border-radius: 0 10px 10px 0; background: var(--green-100); font-size: 17px; line-height: 1.45; color: var(--ink); max-width: none; }
+  .example q { font-style: italic; }
+  .solution .points { gap: 12px; }
+  .solution .points li { padding-top: 13px; padding-bottom: 13px; }
+  .shot { margin: 0; }
+  .shot img { display: block; width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--line); background: #fff; }
+  .shot figcaption { margin-top: 8px; font-size: 14px; color: var(--muted); }
+
   /* Slide 1 */
   .title-slide { display: flex; flex-direction: column; justify-content: center; padding-top: 0.6in; }
   .title-slide .big-mark { width: 120px; height: 120px; margin-bottom: 34px; }
@@ -100,6 +110,7 @@
   td { height: 58px; padding: 10px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
   td:focus { outline: 2px solid var(--green-600); outline-offset: -2px; background: #fff; }
   .fill-note { margin-top: 14px; padding: 10px 16px; border-radius: 12px; background: #fbefd8; color: #6b4a0e; font-size: 16px; max-width: none; }
+  .tester-note { margin: -10px 0 16px; }
 
   /* Slide 8 */
   .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
@@ -150,11 +161,18 @@
   <span class="num">03 / 09</span>
   <h2>Solution</h2>
   <p class="lead">Vaani is an open-source voice AI tool that:</p>
+  <div class="solution">
   <ul class="points">
     <li>Converts Hindi, Marathi, and Hinglish speech into clean, grammatical English — instantly.</li>
     <li>Runs a desktop hotkey: hold one key, speak in any app, English appears where you're typing.</li>
-    <li>Includes Udhaar Book: speak a shop credit entry once, and it's saved automatically — bill, amount paid, balance owed.</li>
+    <li>Includes Udhaar Book: speak a shop credit entry once, and it's saved automatically — bill, amount paid, balance owed.
+      <p class="example">Example: a customer buys ₹700 of groceries, pays ₹450, and says <q>baaki paise kal de doongi</q> — the entry is logged automatically: bill ₹700, paid ₹450, ₹250 owed.</p></li>
   </ul>
+  <figure class="shot">
+    <img src="udhaar-book.png" alt="The Udhaar Book in the Vaani web app: each customer with Took (bills), Paid and Owes now, and the total owed.">
+    <figcaption>The Udhaar Book in the running web app: Took, Paid, Owes now.</figcaption>
+  </figure>
+  </div>
   <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
 </section>
 
@@ -201,6 +219,7 @@
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
   <span class="num">06 / 09</span>
   <h2>Real user tests</h2>
+  <p class="fill-note tester-note">Testers also asked for Gujarati, Marwari, Kannada, and Punjabi support — already on the Phase 2 roadmap (slide 8).</p>
   <table>
     <thead><tr><th style="width:22%">Tester</th><th style="width:22%">Language spoken</th><th style="width:20%">Result</th><th>Notes</th></tr></thead>
     <tbody>
