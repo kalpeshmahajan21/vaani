@@ -70,7 +70,7 @@
   ul.points { counter-reset: point; }
   .small { font-size: 17px; color: var(--muted); }
 
-  /* Slide 3: the points, and a drawn Udhaar Book card (HTML, not a screenshot) */
+  /* Slide 3: the points, and the real Udhaar Book page in a browser frame */
   .solution-slide h2 { margin-bottom: 14px; }
   .solution-slide .lead { margin-bottom: 14px; }
   .solution { display: grid; grid-template-columns: minmax(0, 1fr) 5.15in; gap: 34px; align-items: start; }
@@ -79,35 +79,11 @@
   .solution .points { gap: 11px; max-width: none; font-size: 19px; line-height: 1.42; }
   .solution .points li { padding-top: 12px; padding-bottom: 12px; }
 
-  .book { position: relative; margin-top: -54px; border-radius: 22px; background: #fffdf9; border: 1px solid var(--line); box-shadow: 0 18px 40px -18px rgba(50, 36, 16, 0.35), 0 2px 6px rgba(50, 36, 16, 0.06); overflow: hidden; font-size: 15px; line-height: 1.35; }
-  .book-top { display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: var(--green-900); color: var(--cream); }
-  .book-top svg { width: 26px; height: 26px; }
-  .book-top b { font-family: var(--serif); font-weight: 500; font-size: 18px; letter-spacing: 0.01em; }
-  .book-top span { margin-left: auto; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
-  .heard { margin: 14px 16px 6px; display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 14px; background: var(--beige-100); border: 1px solid var(--beige-200); }
-  .heard .mic { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--green-900); display: grid; place-items: center; }
-  .heard .mic svg { width: 16px; height: 16px; }
-  .heard p { margin: 0; font-size: 15px; max-width: none; }
-  .heard small { display: block; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-  .heard q { font-style: italic; color: var(--green-900); }
-  .saved { margin: 0 16px 8px; font-size: 13px; color: var(--green-700); font-weight: 600; display: flex; align-items: center; gap: 6px; }
-  .saved::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3e9a5e; }
-  .ledger { width: calc(100% - 32px); margin: 0 16px; border-collapse: separate; border-spacing: 0; background: none; border-radius: 0; font-size: 15px; }
-  .ledger th { background: none; color: var(--muted); font-size: 11px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  .ledger td { height: auto; padding: 8px 8px; border-top: 0; border-bottom: 1px solid var(--line); }
-  .ledger td + td, .ledger th + th { text-align: right; font-variant-numeric: tabular-nums; }
-  .ledger tr.new td { background: var(--green-100); }
-  .ledger tr.new td:first-child { border-radius: 10px 0 0 10px; }
-  .ledger tr.new td:last-child { border-radius: 0 10px 10px 0; }
-  .ledger .owe { color: #9a4a12; font-weight: 600; }
-  .ledger .clear { color: var(--green-700); font-weight: 600; }
-  .ledger .who { display: flex; align-items: center; gap: 8px; }
-  .ledger .av { width: 24px; height: 24px; border-radius: 50%; background: var(--beige-200); color: var(--green-900); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
-  .ledger tr.new .av { background: var(--green-900); color: var(--cream); }
-  .book-total { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 16px 14px; padding: 10px 14px; border-radius: 12px; background: var(--beige-50); border: 1px solid var(--beige-200); }
-  .book-total span { font-size: 13px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-  .book-total strong { font-family: var(--serif); font-weight: 500; font-size: 24px; color: #9a4a12; }
-  .book-cap { margin: 8px 4px 0; font-size: 13px; color: var(--muted); max-width: none; }
+  .app-shot { margin: -54px 0 0; border-radius: 20px; overflow: hidden; background: #fbf6ee; border: 1px solid var(--line); box-shadow: 0 18px 40px -18px rgba(50, 36, 16, 0.35), 0 2px 6px rgba(50, 36, 16, 0.06); }
+  .win-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: #fffdf9; border-bottom: 1px solid var(--line); }
+  .win-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--beige-300); }
+  .win-bar span { margin-left: 12px; flex: 1; padding: 3px 12px; border-radius: 999px; background: var(--beige-100); font-size: 13px; color: var(--muted); }
+  .app-shot img { display: block; width: 100%; height: auto; }
 
   /* Slide 1 */
   .title-slide { display: flex; flex-direction: column; justify-content: center; padding-top: 0.6in; }
@@ -127,7 +103,6 @@
   .flow .step b { display: block; font-weight: 600; font-size: 21px; line-height: 1.2; color: var(--green-900); }
   .flow .step small { display: block; margin-top: 4px; font-size: 15px; line-height: 1.35; color: var(--muted); }
   .flow .step.end { background: var(--green-900); border-color: var(--green-900); color: var(--cream); }
-  .heard .mic { color: var(--cream); }
   .flow .step.end b { color: var(--cream); }
   .flow .step.end small, .flow .step.end .n { color: rgba(246, 230, 204, 0.75); }
   .flow .step.end .ic { background: rgba(246, 230, 204, 0.12); border-color: rgba(246, 230, 204, 0.25); }
@@ -180,6 +155,17 @@
   .links u { text-decoration: none; border-bottom: 1px solid var(--green-200); }
   .links a::after { content: "↗"; margin-left: auto; color: var(--green-600); }
 
+  /* Slide 9: what's built, what's not yet */
+  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .scope-col { padding: 20px 26px 18px; border-radius: 20px; background: rgba(255, 252, 247, 0.85); border: 1px solid var(--line); }
+  .scope-col h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .built-col h3 { color: var(--green-700); }
+  .scope-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 19px; line-height: 1.4; }
+  .scope-col li { position: relative; padding-left: 30px; }
+  .scope-col li::before { content: "–"; position: absolute; left: 6px; top: 0; color: var(--muted); font-weight: 600; }
+  .built-col li::before { content: "✓"; left: 2px; color: var(--green-700); }
+  .scope-line { margin: 22px 0 0; font-size: 20px; max-width: none; color: var(--ink); }
+
   /* Hackathon lockup (Scaler × Flow), from the organisers' logo file */
   .partners { display: flex; align-items: center; gap: 18px; }
   .partners img { display: block; height: 40px; width: auto; }
@@ -201,7 +187,7 @@
 <!-- 1 · Title -->
 <section class="slide title-slide">
   <svg class="swirl" aria-hidden="true"><use href="#swirl"/></svg>
-  <span class="num">01 / 09</span>
+  <span class="num">01 / 10</span>
   <svg class="big-mark" aria-hidden="true"><use href="#logo"/></svg>
   <h1>Vaani</h1>
   <p class="tag">Speak naturally. Get clean English.</p>
@@ -213,7 +199,7 @@
 <!-- 2 · Problem -->
 <section class="slide">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">02 / 09</span>
+  <span class="num">02 / 10</span>
   <h2>Problem</h2>
   <p class="lead">Most Indians think and speak in a mix — Hindi, Marathi, English, often in one sentence. Existing tools force you into one language, or garble the mix when you don't comply.</p>
   <p class="lead">There is no simple tool that takes real Indian speech, exactly as people talk, and turns it into clean, usable English text — or acts on it.</p>
@@ -223,7 +209,7 @@
 <!-- 3 · Solution -->
 <section class="slide solution-slide">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">03 / 09</span>
+  <span class="num">03 / 10</span>
   <h2>Solution</h2>
   <p class="lead">Vaani is an open-source voice AI tool that:</p>
   <div class="solution">
@@ -233,25 +219,9 @@
     <li>Includes Udhaar Book: speak a shop credit entry once, and it's saved automatically — bill, amount paid, balance owed.
       <p class="example">Example: a customer buys ₹700 of groceries, pays ₹450, and says <q>baaki paise kal de doongi</q> — the entry is logged automatically: bill ₹700, paid ₹450, ₹250 owed.</p></li>
   </ul>
-  <figure style="margin:0">
-    <div class="book" role="img" aria-label="Udhaar Book: Sunita's spoken entry is saved as ₹700 took, ₹450 paid, ₹250 owed, alongside other customers.">
-      <div class="book-top"><svg aria-hidden="true"><use href="#logo"/></svg><b>Udhaar Book</b><span>Today</span></div>
-      <div class="heard">
-        <div class="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
-        <p><small>Heard</small><q>Sunita ne 700 ka saman liya, 450 diye — baaki paise kal de doongi</q></p>
-      </div>
-      <div class="saved">Saved automatically</div>
-      <table class="ledger">
-        <thead><tr><th>Customer</th><th>Took</th><th>Paid</th><th>Owes now</th></tr></thead>
-        <tbody>
-          <tr class="new"><td><span class="who"><span class="av">S</span>Sunita</span></td><td>₹700</td><td>₹450</td><td class="owe">₹250</td></tr>
-          <tr><td><span class="who"><span class="av">R</span>Ramesh</span></td><td>₹1,200</td><td>₹800</td><td class="owe">₹400</td></tr>
-          <tr><td><span class="who"><span class="av">M</span>Meena</span></td><td>₹350</td><td>₹350</td><td class="clear">Settled</td></tr>
-        </tbody>
-      </table>
-      <div class="book-total"><span>Total owed</span><strong>₹650</strong></div>
-    </div>
-    <figcaption class="book-cap">Illustration of the Udhaar Book (sample names). Same columns as the web app: Took, Paid, Owes now.</figcaption>
+  <figure class="app-shot">
+    <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>localhost:3000/book</span></div>
+    <img src="udhaar-book-app.png" alt="The Udhaar Book page of the Vaani web app: total owed ₹650; Ramesh took ₹1,200, paid ₹800, owes ₹400; Sunita took ₹700, paid ₹450, owes ₹250; Meena paid up.">
   </figure>
   </div>
   <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
@@ -260,7 +230,7 @@
 <!-- 4 · How it works -->
 <section class="slide how">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">04 / 09</span>
+  <span class="num">04 / 10</span>
   <h2>How it works</h2>
   <div class="flow" aria-label="Record, then detect language, then transcribe, then clean English output">
     <div class="step"><span class="n">01</span><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><b>Record</b><small>Web mic or desktop hotkey</small></div>
@@ -288,7 +258,7 @@
 <!-- 5 · Market and users -->
 <section class="slide">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">05 / 09</span>
+  <span class="num">05 / 10</span>
   <h2>Market and users</h2>
   <div class="stats">
     <div class="stat"><strong>~958M</strong><span>active internet users in India, 2025</span></div>
@@ -303,7 +273,7 @@
 <!-- 6 · Real user tests -->
 <section class="slide">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">06 / 09</span>
+  <span class="num">06 / 10</span>
   <h2>Real user tests</h2>
   <p class="fill-note tester-note">Testers also asked for Gujarati, Marwari, Kannada, and Punjabi support — already on the Phase 2 roadmap (slide 8).</p>
   <table class="tests">
@@ -324,7 +294,7 @@
 <!-- 7 · Dependencies and risk -->
 <section class="slide">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">07 / 09</span>
+  <span class="num">07 / 10</span>
   <h2>Dependencies and risk</h2>
   <p class="lead" style="max-width: 32em">Vaani depends on three third-party AI services: Sarvam (speech), Gemini (speech + English), Groq (English). If one gets costly, rate-limited, or goes down, the system automatically falls back to the next — the user never sees an error.</p>
   <p class="lead" style="max-width: 32em">Users can also bring their own API keys, so cost and availability sit with whoever runs it. Longer term, an open-source model such as AI4Bharat's IndicConformer (22 Indian languages, MIT license) can be self-hosted as a zero-cost fallback if provider costs rise.</p>
@@ -334,7 +304,7 @@
 <!-- 8 · Go-to-market -->
 <section class="slide">
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">08 / 09</span>
+  <span class="num">08 / 10</span>
   <h2>Go-to-market</h2>
   <div class="phases">
     <div class="phase"><b>Phase 1 (now)</b>Open-source web app and hotkey, shared with voice-AI builders and small shop owners in Pune.</div>
@@ -344,11 +314,41 @@
   <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
 </section>
 
-<!-- 9 · Built with -->
+<!-- 9 · What's built, what's not yet -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">09 / 10</span>
+  <h2>What's built, what's not yet</h2>
+  <div class="scope">
+    <div class="scope-col built-col">
+      <h3>Built and tested</h3>
+      <ul>
+        <li>Live mic recording, with an upload fallback</li>
+        <li>Original text + clean English, with Copy</li>
+        <li>Udhaar Book with voice entries and running totals</li>
+        <li>Provider fallback on every step</li>
+        <li>Docker setup that opens cleanly with no keys</li>
+      </ul>
+    </div>
+    <div class="scope-col">
+      <h3>Not yet</h3>
+      <ul>
+        <li>One shared ledger per install</li>
+        <li>No login or multiple shops</li>
+        <li>Needs an internet connection</li>
+        <li>Recordings capped at 30 seconds</li>
+        <li>Tested on Hindi, Marathi and English only</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 10 · Built with -->
 <section class="slide">
   <svg class="swirl" aria-hidden="true"><use href="#swirl"/></svg>
   <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
-  <span class="num">09 / 09</span>
+  <span class="num">10 / 10</span>
   <h2>Built with</h2>
   <p class="lead">Built using Claude Code, with coding prompts dictated into Wispr Flow instead of typed.</p>
   <div class="links">
