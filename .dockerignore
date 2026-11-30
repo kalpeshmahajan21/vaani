@@ -8,3 +8,5 @@ transcripts.txt
 udhaar.json
 accuracy_results.csv
 hotkey.py
+deck/
+deck_draft.md

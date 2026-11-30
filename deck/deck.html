@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaani · Idea Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Mukta:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Same colours and fonts as the Vaani web app (templates/base.html). */
+  :root {
+    --green-900: #0b3320;   /* the logo's green */
+    --green-700: #1d5a37;
+    --green-600: #2c6c46;
+    --green-200: #c8dccc;
+    --green-100: #e3eee4;
+    --cream: #f6e6cc;       /* the logo's wave */
+    --beige-50: #fbf6ee;
+    --beige-100: #f5ecdf;
+    --beige-200: #ecdfca;
+    --beige-300: #dfcdb0;
+    --ink: #16231a;
+    --muted: #675f52;
+    --line: rgba(70, 52, 28, 0.16);
+    --serif: "Lora", Georgia, "Times New Roman", serif;
+    --sans: "Mukta", system-ui, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+  }
+
+  /* One slide = one printed page, 16:9 landscape. */
+  @page { size: 13.333in 7.5in; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #d9cdb9; color: var(--ink); font-family: var(--sans);
+    font-size: 21px; line-height: 1.5; word-spacing: 0.06em;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .slide {
+    position: relative; width: 13.333in; height: 7.5in; margin: 32px auto; overflow: hidden;
+    padding: 0.95in 1in 0.9in;
+    background: linear-gradient(160deg, var(--beige-50) 0%, var(--beige-100) 60%, var(--beige-200) 100%);
+    box-shadow: 0 10px 40px rgba(50, 36, 16, 0.18);
+    page-break-after: always; break-after: page;
+  }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  @media print {
+    body { background: none; }
+    .slide { margin: 0; box-shadow: none; }
+    .screen-only { display: none !important; }
+  }
+
+  /* Corner logo, slide number, footer */
+  .mark { position: absolute; top: 0.42in; left: 1in; display: flex; align-items: center; gap: 12px; }
+  .mark svg { width: 40px; height: 40px; display: block; }
+  .mark span { font-family: var(--serif); font-weight: 600; font-size: 15px; letter-spacing: 0.28em; color: var(--green-900); }
+  .num { position: absolute; top: 0.5in; right: 1in; font-size: 15px; color: var(--muted); letter-spacing: 0.08em; }
+  .foot { position: absolute; left: 1in; right: 1in; bottom: 0.38in; font-size: 13px; color: var(--muted); font-weight: 400; }
+  .swirl { position: absolute; left: 0; right: 0; bottom: 0.7in; width: 100%; height: 150px; pointer-events: none; }
+
+  /* Text */
+  .eyebrow { margin: 0.25in 0 10px; font-size: 15px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--green-600); }
+  h1, h2 { font-family: var(--serif); font-weight: 500; color: var(--green-900); letter-spacing: -0.01em; margin: 0; }
+  h2 { font-size: 52px; line-height: 1.12; margin: 0.3in 0 30px; }
+  p { margin: 0 0 18px; max-width: 30em; }
+  .lead { font-size: 25px; line-height: 1.5; max-width: 26em; }
+  ul.points { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 16px; max-width: 34em; }
+  ul.points li { position: relative; padding: 16px 22px 16px 58px; background: rgba(255, 252, 247, 0.75); border: 1px solid var(--line); border-radius: 18px; }
+  ul.points li::before { content: counter(point); counter-increment: point; position: absolute; left: 18px; top: 16px; width: 26px; height: 26px; border-radius: 50%; background: var(--green-900); color: var(--cream); font-size: 14px; font-weight: 600; line-height: 27px; text-align: center; }
+  ul.points { counter-reset: point; }
+  .small { font-size: 17px; color: var(--muted); }
+
+  /* Slide 1 */
+  .title-slide { display: flex; flex-direction: column; justify-content: center; padding-top: 0.6in; }
+  .title-slide .big-mark { width: 120px; height: 120px; margin-bottom: 34px; }
+  .title-slide h1 { font-size: 112px; line-height: 1; margin-bottom: 20px; }
+  .title-slide .tag { font-family: var(--serif); font-style: italic; font-size: 36px; color: var(--green-700); margin: 0 0 40px; max-width: none; }
+  .title-slide .built { font-size: 20px; color: var(--ink); max-width: 36em; padding-top: 22px; border-top: 1px solid var(--line); }
+
+  /* Slide 4: the pipeline */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 4px 0 30px; }
+  .flow .step { flex: 1; padding: 16px 16px 14px; background: rgba(255, 252, 247, 0.8); border: 1px solid var(--line); border-radius: 16px; text-align: center; font-weight: 500; font-size: 20px; line-height: 1.3; display: flex; align-items: center; justify-content: center; }
+  .flow .step small { display: block; font-weight: 400; font-size: 15px; color: var(--muted); }
+  .flow .step.end { background: var(--green-900); color: var(--cream); border-color: var(--green-900); }
+  .flow .arrow { flex: 0 0 38px; display: flex; align-items: center; justify-content: center; color: var(--green-600); font-size: 26px; }
+  .providers { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 0 0 24px; max-width: 34em; }
+  .providers div { padding: 14px 20px; border-radius: 16px; background: var(--green-100); border: 1px solid var(--green-200); }
+  .providers b { display: block; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--green-700); font-weight: 600; }
+
+  /* Slide 5 */
+  .stats { display: flex; gap: 20px; margin: 0 0 26px; }
+  .stat { flex: 1; padding: 16px 20px; border-radius: 18px; background: rgba(255, 252, 247, 0.8); border: 1px solid var(--line); }
+  .stat strong { display: block; font-family: var(--serif); font-weight: 500; font-size: 42px; line-height: 1.1; color: var(--green-900); }
+  .stat span { font-size: 16px; color: var(--muted); }
+  .sources { position: absolute; left: 1in; right: 1in; bottom: 0.72in; font-size: 13px; color: var(--muted); }
+
+  /* Slide 6: the test table, filled in by hand in the browser before printing */
+  table { width: 100%; border-collapse: collapse; background: rgba(255, 252, 247, 0.85); border-radius: 16px; overflow: hidden; font-size: 19px; }
+  th { text-align: left; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; color: var(--cream); background: var(--green-900); padding: 12px 16px; }
+  td { height: 58px; padding: 10px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
+  td:focus { outline: 2px solid var(--green-600); outline-offset: -2px; background: #fff; }
+  .fill-note { margin-top: 14px; padding: 10px 16px; border-radius: 12px; background: #fbefd8; color: #6b4a0e; font-size: 16px; max-width: none; }
+
+  /* Slide 8 */
+  .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .phase { padding: 22px 22px 20px; border-radius: 20px; background: rgba(255, 252, 247, 0.8); border: 1px solid var(--line); font-size: 19px; }
+  .phase:first-child { background: var(--green-900); color: var(--cream); border-color: var(--green-900); }
+  .phase b { display: block; font-family: var(--serif); font-weight: 500; font-size: 26px; margin-bottom: 8px; color: inherit; }
+  .phase:not(:first-child) b { color: var(--green-900); }
+
+  /* Slide 9 */
+  .links { margin-top: 26px; display: grid; gap: 14px; max-width: 40em; }
+  .links div { padding: 14px 20px; border-radius: 16px; background: rgba(255, 252, 247, 0.8); border: 1px solid var(--line); }
+  .links b { display: inline-block; min-width: 7.2em; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--green-700); font-weight: 600; }
+  .links a { color: var(--green-900); text-decoration: none; border-bottom: 1px solid var(--green-200); }
+</style>
+</head>
+<body>
+<!-- The Vaani wave, same shape as static/favicon.svg -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="wave" viewBox="14 28 72 44"><path d="M16.0 50.0 L17.0 48.0 L18.0 46.7 L19.0 45.6 L20.0 45.1 L21.0 45.4 L22.0 46.2 L23.0 47.0 L24.0 47.6 L25.0 47.9 L26.0 47.8 L27.0 47.3 L28.0 46.5 L29.0 45.3 L30.0 43.9 L31.0 42.3 L32.0 41.0 L33.0 40.3 L34.0 40.3 L35.0 40.9 L36.0 42.1 L37.0 43.5 L38.0 44.6 L39.0 45.4 L40.0 45.6 L41.0 45.3 L42.0 44.3 L43.0 42.9 L44.0 41.1 L45.0 39.1 L46.0 37.0 L47.0 35.0 L48.0 33.4 L49.0 32.3 L50.0 31.9 L51.0 32.3 L52.0 33.4 L53.0 35.0 L54.0 37.0 L55.0 39.1 L56.0 41.1 L57.0 42.9 L58.0 44.3 L59.0 45.3 L60.0 45.6 L61.0 45.4 L62.0 44.6 L63.0 43.5 L64.0 42.1 L65.0 40.9 L66.0 40.3 L67.0 40.3 L68.0 41.0 L69.0 42.3 L70.0 43.9 L71.0 45.3 L72.0 46.5 L73.0 47.3 L74.0 47.8 L75.0 47.9 L76.0 47.6 L77.0 47.0 L78.0 46.2 L79.0 45.4 L80.0 45.1 L81.0 45.6 L82.0 46.7 L83.0 48.0 L84.0 50.0 L83.5 51.2 L82.5 52.7 L81.5 53.9 L80.5 54.7 L79.5 54.8 L78.5 54.2 L77.5 53.4 L76.5 52.6 L75.5 52.2 L74.5 52.1 L73.5 52.4 L72.5 53.1 L71.5 54.1 L70.5 55.4 L69.5 56.9 L68.5 58.4 L67.5 59.4 L66.5 59.8 L65.5 59.5 L64.5 58.5 L63.5 57.2 L62.5 55.9 L61.5 54.9 L60.5 54.4 L59.5 54.5 L58.5 55.1 L57.5 56.3 L56.5 57.9 L55.5 59.9 L54.5 62.0 L53.5 64.1 L52.5 65.9 L51.5 67.3 L50.5 68.0 L49.5 68.0 L48.5 67.3 L47.5 65.9 L46.5 64.1 L45.5 62.0 L44.5 59.9 L43.5 57.9 L42.5 56.3 L41.5 55.1 L40.5 54.5 L39.5 54.4 L38.5 54.9 L37.5 55.9 L36.5 57.2 L35.5 58.5 L34.5 59.5 L33.5 59.8 L32.5 59.4 L31.5 58.4 L30.5 56.9 L29.5 55.4 L28.5 54.1 L27.5 53.1 L26.5 52.4 L25.5 52.1 L24.5 52.2 L23.5 52.6 L22.5 53.4 L21.5 54.2 L20.5 54.8 L19.5 54.7 L18.5 53.9 L17.5 52.7 L16.5 51.2 L16.0 50.0Z"/></symbol>
+  <symbol id="logo" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" rx="28" fill="#0b3320"/><use href="#wave" x="14" y="28" width="72" height="44" fill="#f6e6cc"/></symbol>
+  <symbol id="swirl" viewBox="0 0 1600 300" preserveAspectRatio="none"><path d="M0 180 C 260 60, 420 290, 700 160 S 1180 20, 1600 140" fill="none" stroke="#dcc9aa" stroke-width="1.4"/><path d="M0 210 C 300 90, 460 320, 740 180 S 1200 60, 1600 170" fill="none" stroke="#cfe0d0" stroke-width="1.2"/></symbol>
+</svg>
+
+<!-- 1 · Title -->
+<section class="slide title-slide">
+  <svg class="swirl" aria-hidden="true"><use href="#swirl"/></svg>
+  <span class="num">01 / 09</span>
+  <svg class="big-mark" aria-hidden="true"><use href="#logo"/></svg>
+  <h1>Vaani</h1>
+  <p class="tag">Speak naturally. Get clean English.</p>
+  <p class="built">Built for the Scaler x Wispr Flow “Build Out Loud” Hackathon — Livelihoods &amp; Small Business</p>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 2 · Problem -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">02 / 09</span>
+  <h2>Problem</h2>
+  <p class="lead">Most Indians think and speak in a mix — Hindi, Marathi, English, often in one sentence. Existing tools force you into one language, or garble the mix when you don't comply.</p>
+  <p class="lead">There is no simple tool that takes real Indian speech, exactly as people talk, and turns it into clean, usable English text — or acts on it.</p>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 3 · Solution -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">03 / 09</span>
+  <h2>Solution</h2>
+  <p class="lead">Vaani is an open-source voice AI tool that:</p>
+  <ul class="points">
+    <li>Converts Hindi, Marathi, and Hinglish speech into clean, grammatical English — instantly.</li>
+    <li>Runs a desktop hotkey: hold one key, speak in any app, English appears where you're typing.</li>
+    <li>Includes Udhaar Book: speak a shop credit entry once, and it's saved automatically — bill, amount paid, balance owed.</li>
+  </ul>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 4 · How it works -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">04 / 09</span>
+  <h2>How it works</h2>
+  <div class="flow" aria-label="Record, then detect language, then transcribe, then clean English output">
+    <div class="step">Record</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step">Detect language</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><span>Transcribe<small>native script preserved</small></span></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step end">Clean English output</div>
+  </div>
+  <p>Three independent AI providers, with automatic fallback, so the product never goes down:</p>
+  <div class="providers">
+    <div><b>Speech</b>Sarvam → Gemini</div>
+    <div><b>English cleanup</b>Gemini → Groq</div>
+  </div>
+  <p>Open-source, Docker-packaged, runs with one command, no account needed to try it.</p>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 5 · Market and users -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">05 / 09</span>
+  <h2>Market and users</h2>
+  <div class="stats">
+    <div class="stat"><strong>~958M</strong><span>active internet users in India, 2025</span></div>
+    <div class="stat"><strong>~57%</strong><span>rural — around 548 million people</span></div>
+    <div class="stat"><strong>98%</strong><span>access content in regional languages</span></div>
+  </div>
+  <p style="max-width: 40em">India's active internet user base reached roughly 958 million in 2025, and rural regions now account for nearly 57% of that — around 548 million people. 98% of Indian internet users access content in regional languages. That is Vaani's addressable base: students writing notes and assignments, shopkeepers tracking credit, and professionals drafting messages and documents — all of whom think in their own language first.</p>
+  <p class="sources">Sources: newkerala.com/news/a/indias-internet-user-base-crosses-950-million-2025-329.htm · medianews4u.com/?p=2446475</p>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 6 · Real user tests -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">06 / 09</span>
+  <h2>Real user tests</h2>
+  <table>
+    <thead><tr><th style="width:22%">Tester</th><th style="width:22%">Language spoken</th><th style="width:20%">Result</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td></tr>
+      <tr><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td></tr>
+      <tr><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td></tr>
+      <tr><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td></tr>
+      <tr><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td><td contenteditable="true"></td></tr>
+    </tbody>
+  </table>
+  <p class="fill-note screen-only">Fill in before export: click a cell and type. Use only real results. If a friend hasn't replied yet, leave the row blank rather than guess. (This note doesn't print.)</p>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 7 · Dependencies and risk -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">07 / 09</span>
+  <h2>Dependencies and risk</h2>
+  <p class="lead" style="max-width: 32em">Vaani depends on three third-party AI services: Sarvam (speech), Gemini (speech + English), Groq (English). If one gets costly, rate-limited, or goes down, the system automatically falls back to the next — the user never sees an error.</p>
+  <p class="lead" style="max-width: 32em">Users can also bring their own API keys, so cost and availability sit with whoever runs it. Longer term, an open-source model such as AI4Bharat's IndicConformer (22 Indian languages, MIT license) can be self-hosted as a zero-cost fallback if provider costs rise.</p>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 8 · Go-to-market -->
+<section class="slide">
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">08 / 09</span>
+  <h2>Go-to-market</h2>
+  <div class="phases">
+    <div class="phase"><b>Phase 1 (now)</b>Open-source web app and hotkey, shared with voice-AI builders and small shop owners in Pune.</div>
+    <div class="phase"><b>Phase 2</b>Packaged Windows desktop app with a floating hotkey UI, more Indian languages (Tamil, Telugu, Kannada, Punjabi, Gujarati).</div>
+    <div class="phase"><b>Phase 3</b>Partnerships with local shop associations and student communities for Udhaar Book adoption.</div>
+  </div>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+
+<!-- 9 · Built with -->
+<section class="slide">
+  <svg class="swirl" aria-hidden="true"><use href="#swirl"/></svg>
+  <div class="mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>VAANI</span></div>
+  <span class="num">09 / 09</span>
+  <h2>Built with</h2>
+  <p class="lead">Built using Claude Code, with coding prompts dictated into Wispr Flow instead of typed.</p>
+  <div class="links">
+    <div><b>GitHub</b><a href="https://github.com/kalpeshmahajan21/vaani">github.com/kalpeshmahajan21/vaani</a></div>
+    <div><b>Demo video</b><a href="https://youtu.be/ZNGg3L8iqHc?si=W8zUts6NnGUB5k7v">https://youtu.be/ZNGg3L8iqHc?si=W8zUts6NnGUB5k7v</a></div>
+  </div>
+  <div class="foot">Built for the Scaler x Wispr Flow 'Build Out Loud' Hackathon.</div>
+</section>
+</body>
+</html>
